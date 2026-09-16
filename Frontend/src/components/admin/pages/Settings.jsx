@@ -102,7 +102,7 @@ export const Settings = () => {
   if (loading || !form) {
     return (
       <div>
-        <PageHeader title="Settings" description="Store details, shipping, tax and notifications." />
+        <PageHeader title="Settings" description="Store details, shipping, tax, payment accounts and notifications." />
         <div className="space-y-4">{[...Array(3)].map((_, i) => <div key={i} className="h-48 animate-pulse rounded-2xl bg-zs-beige" />)}</div>
       </div>
     );
@@ -110,7 +110,7 @@ export const Settings = () => {
 
   return (
     <div>
-      <PageHeader title="Settings" description="Store details, shipping, tax and notifications." />
+      <PageHeader title="Settings" description="Store details, shipping, tax, payment accounts and notifications." />
 
       <div className="grid gap-5 xl:grid-cols-2">
         <SectionCard title="Account & credentials" description="Your own admin login — name, email, and password." onSubmit={saveProfile} saving={profileSaving}>
@@ -168,6 +168,28 @@ export const Settings = () => {
             <TextInput id="sh-threshold" type="number" min="0" value={form.shipping.freeThreshold} onChange={(e) => update("shipping", "freeThreshold", Number(e.target.value))} />
           </FormField>
           <Toggle label="Allow cash on delivery" checked={form.shipping.codEnabled} onChange={(v) => update("shipping", "codEnabled", v)} />
+        </SectionCard>
+
+        <SectionCard title="Payment accounts" description="Your JazzCash/Easypaisa numbers, shown to customers at checkout so they know where to send transfers." onSubmit={save("payment")} saving={saving === "payment"}>
+          <p className="mb-1 text-xs font-medium uppercase tracking-wide text-zs-charcoal/45">JazzCash</p>
+          <div className="grid grid-cols-2 gap-4">
+            <FormField label="Phone number" htmlFor="pay-jc-number">
+              <TextInput id="pay-jc-number" placeholder="03xx-xxxxxxx" value={form.payment.jazzcash.number} onChange={(e) => setForm((f) => ({ ...f, payment: { ...f.payment, jazzcash: { ...f.payment.jazzcash, number: e.target.value } } }))} />
+            </FormField>
+            <FormField label="Account title" htmlFor="pay-jc-name">
+              <TextInput id="pay-jc-name" placeholder="Business or owner name" value={form.payment.jazzcash.name} onChange={(e) => setForm((f) => ({ ...f, payment: { ...f.payment, jazzcash: { ...f.payment.jazzcash, name: e.target.value } } }))} />
+            </FormField>
+          </div>
+          <p className="mb-1 mt-4 text-xs font-medium uppercase tracking-wide text-zs-charcoal/45">Easypaisa</p>
+          <div className="grid grid-cols-2 gap-4">
+            <FormField label="Phone number" htmlFor="pay-ep-number">
+              <TextInput id="pay-ep-number" placeholder="03xx-xxxxxxx" value={form.payment.easypaisa.number} onChange={(e) => setForm((f) => ({ ...f, payment: { ...f.payment, easypaisa: { ...f.payment.easypaisa, number: e.target.value } } }))} />
+            </FormField>
+            <FormField label="Account title" htmlFor="pay-ep-name">
+              <TextInput id="pay-ep-name" placeholder="Business or owner name" value={form.payment.easypaisa.name} onChange={(e) => setForm((f) => ({ ...f, payment: { ...f.payment, easypaisa: { ...f.payment.easypaisa, name: e.target.value } } }))} />
+            </FormField>
+          </div>
+          <p className="mt-3 text-xs text-zs-charcoal/45">Leave a method's number blank to hide it from checkout — only Cash on Delivery and configured methods are offered to customers.</p>
         </SectionCard>
 
         <SectionCard title="Tax" description="Applied at checkout across all orders." onSubmit={save("tax")} saving={saving === "tax"}>

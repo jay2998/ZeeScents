@@ -13,15 +13,4 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET || "default_secret",
   frontendUrl: process.env.FRONTEND_URL || "http://localhost:5173",
   appUrl: process.env.APP_URL || process.env.FRONTEND_URL || "http://localhost:5173",
-  jazzCash: {
-    endpoint: process.env.JAZZCASH_ENDPOINT || "",
-    merchantId: process.env.JAZZCASH_MERCHANT_ID || "",
-    password: process.env.JAZZCASH_PASSWORD || "",
-    integritySalt: process.env.JAZZCASH_INTEGRITY_SALT || "",
-  },
-  easyPaisa: {
-    endpoint: process.env.EASYPAISA_ENDPOINT || "",
-    storeId: process.env.EASYPAISA_STORE_ID || "",
-    hashKey: process.env.EASYPAISA_HASH_KEY || "",
-  },
 };

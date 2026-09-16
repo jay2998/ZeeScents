@@ -34,9 +34,10 @@ export class OrderService {
     try {
       await connection.beginTransaction();
 
-      const [carts] = await connection.query("SELECT id FROM carts WHERE guest_token = ?", [guestToken]);
-      if (carts.length === 0) throw Object.assign(new Error("Cart is empty"), { status: 400 });
-      const cartId = carts[0].id;
+      // Logged-in shoppers have their cart keyed by user_id, not guest_token
+      // (see CartService.getCartId) — look it up the same way here, or a
+      // signed-in user's non-empty cart would look empty to checkout.
+      const cartId = await CartService.getCartId(guestToken, userId);
 
       const [items] = await connection.query(`
         SELECT ci.product_id, ci.quantity, p.price, p.stock_quantity, p.name

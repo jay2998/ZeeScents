@@ -77,8 +77,9 @@ export async function deletePromotion(id) { await apiClient.delete(`/promotions/
 export async function getReviews() { return data(apiClient.get("/reviews/admin/all")); }
 export async function moderateReview(id, status) { await apiClient.patch(`/reviews/${id}/status`, { status }); }
 export async function getPayments() { return data(apiClient.get("/payments/admin/all")); }
+export async function verifyPayment(id, approve) { return data(apiClient.patch(`/payments/admin/${id}/verify`, { approve })); }
 
-const defaultSettings = { store: { name: "ZeeScents", supportEmail: "", phone: "", address: "" }, shipping: { flatRate: 200, freeThreshold: 0, codEnabled: true }, tax: { taxPercent: 0, taxInclusive: true }, notifications: { orderEmails: true, lowStockAlerts: true, marketingEmails: false } };
+const defaultSettings = { store: { name: "ZeeScents", supportEmail: "", phone: "", address: "" }, shipping: { flatRate: 200, freeThreshold: 0, codEnabled: true }, tax: { taxPercent: 0, taxInclusive: true }, notifications: { orderEmails: true, lowStockAlerts: true, marketingEmails: false }, payment: { jazzcash: { number: "", name: "" }, easypaisa: { number: "", name: "" } } };
 export async function getSettings() { return { ...defaultSettings, ...(await data(apiClient.get("/admin/settings"))) }; }
 export async function saveSettings(section, values) { return data(apiClient.put(`/admin/settings/${section}`, values)); }
 

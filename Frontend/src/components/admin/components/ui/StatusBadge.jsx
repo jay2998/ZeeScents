@@ -15,6 +15,7 @@ const STYLES = {
   // payments
   paid: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   failed: "bg-red-50 text-red-700 ring-red-200",
+  submitted: "bg-sky-50 text-sky-700 ring-sky-200",
   // reviews
   approved: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   flagged: "bg-red-50 text-red-700 ring-red-200",
