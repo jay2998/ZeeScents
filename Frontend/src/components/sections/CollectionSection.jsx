@@ -1,3 +1,4 @@
+import { useSelector } from "react-redux";
 import CollectionCard from "../CollectionCard";
 import SectionHeader from "../SectionHeader";
 import { BsCollection } from "react-icons/bs";
@@ -7,7 +8,16 @@ const IMAGES1 = ["photo-1541643600914-78b084683601", "photo-1594035910387-fea477
 const IMAGES2 = [perfumeImage("photo-1585386959984-a41552231693")];
 const IMAGES3 = [perfumeImage("photo-1590736969955-71cc94901144")];
 
+const DEFAULT_CARDS = [
+  { images: IMAGES1, wearType: "Woody & Oud", wearBadge: "New", title1: "Deep, warm", title2: "oud collection", priceFrom: "$45.00", priceTo: "$79.00", reverse: false },
+  { images: IMAGES2, wearType: "Floral", wearBadge: "New", title1: "Radiant floral", title2: "compositions", priceFrom: "$35.00", priceTo: "$150.00", reverse: true },
+  { images: IMAGES3, wearType: "Fresh & Citrus", wearBadge: "2026", title1: "Bright everyday", title2: "fresh scents", priceFrom: "$25.00", priceTo: "$90.00", reverse: false },
+];
+
 const CollectionSection = () => {
+  const sectionState = useSelector((state) => state.site.sections.find((s) => s.id === "collections"));
+  const cards = sectionState?.content?.cards?.length ? sectionState.content.cards : DEFAULT_CARDS;
+
   return (
     <section className="bg-[#f8f8f8] px-4 sm:px-6 md:px-10 lg:px-16 xl:px-20 py-12 sm:py-16 md:py-20">
       <div className="flex w-full flex-col gap-6 sm:gap-8 lg:gap-10">
@@ -24,36 +34,19 @@ const CollectionSection = () => {
           ctaLink="/shops"
         />
 
-        <CollectionCard
-          images={IMAGES1}
-          wearType="Woody & Oud"
-          wearBadge="New"
-          title1="Deep, warm"
-          title2="oud collection"
-          priceFrom="$45.00"
-          priceTo="$79.00"
-        />
-
-        <CollectionCard
-          images={IMAGES2}
-          wearType="Floral"
-          wearBadge="New"
-          title1="Radiant floral"
-          title2="compositions"
-          priceFrom="$35.00"
-          priceTo="$150.00"
-          reverse={true}
-        />
-
-        <CollectionCard
-          images={IMAGES3}
-          wearType="Fresh & Citrus"
-          wearBadge="2026"
-          title1="Bright everyday"
-          title2="fresh scents"
-          priceFrom="$25.00"
-          priceTo="$90.00"
-        />
+        {cards.map((card, i) => (
+          <CollectionCard
+            key={i}
+            images={Array.isArray(card.images) ? card.images : String(card.images || "").split(",").map((s) => s.trim()).filter(Boolean)}
+            wearType={card.wearType}
+            wearBadge={card.wearBadge}
+            title1={card.title1}
+            title2={card.title2}
+            priceFrom={card.priceFrom}
+            priceTo={card.priceTo}
+            reverse={!!card.reverse}
+          />
+        ))}
       </div>
     </section>
   );

@@ -1,0 +1,94 @@
+import apiClient from "../../../api/apiClient";
+
+const data = async (request) => (await request).data?.data;
+const slugify = (value) => String(value || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+const productStatus = (product) => product.status === "draft" || product.status === "archived" ? product.status : Number(product.stock_quantity) === 0 ? "out_of_stock" : Number(product.stock_quantity) <= 5 ? "low_stock" : "active";
+const mapProduct = (product) => ({ ...product, stock: Number(product.stock_quantity), status: productStatus(product), sku: product.slug });
+const mapPromotion = (promo) => ({ ...promo, type: promo.discount_type, value: Number(promo.discount_value), usage: Number(promo.used_count), status: promo.is_active ? "active" : "inactive", expires_at: promo.expires_at ? String(promo.expires_at).slice(0, 10) : "—" });
+
+export async function getOverview() {
+  const [overview, orders, products, customers, payments] = await Promise.all([
+    data(apiClient.get("/admin/overview")), getOrders(), getProducts(), getCustomers(), getPayments(),
+  ]);
+  return { ...overview, orders, products, customers, payments, salesTrend: [] };
+}
+
+export async function getProducts() { return (await data(apiClient.get("/products/admin/all"))).map(mapProduct); }
+export async function saveProduct(product) {
+  const categories = await getCategories();
+  const category = categories.find((item) => item.name.toLowerCase() === String(product.category_name || "").toLowerCase());
+
+  const payload = new FormData();
+  payload.append("name", product.name);
+  payload.append("slug", product.slug || slugify(product.name));
+  if (product.description) payload.append("description", product.description);
+  payload.append("price", Number(product.price));
+  payload.append("stock_quantity", Number(product.stock));
+  payload.append("status", product.status === "draft" ? "draft" : product.status === "archived" ? "archived" : "active");
+  if (category?.id) payload.append("category_id", category.id);
+  if (product.image_url && !(product.image instanceof File)) payload.append("image_url", product.image_url);
+  if (product.image instanceof File) payload.append("image", product.image);
+
+  let response;
+  if (product.id) {
+    response = await apiClient.put(`/products/${product.id}`, payload);
+  } else {
+    response = await apiClient.post("/products", payload);
+  }
+
+  // Trust what the server actually saved — it knows the real generated
+  // image filename and the real stock_quantity column, neither of which
+  // the frontend can reliably reconstruct itself.
+  const savedRow = response.data.data;
+  return mapProduct({ ...savedRow, category_name: category?.name || savedRow.category_name });
+}
+export async function deleteProduct(id) { await apiClient.delete(`/products/${id}`); }
+
+export async function getCategories() { return data(apiClient.get("/categories")); }
+export async function saveCategory(category) {
+  const payload = { name: category.name, slug: category.slug || slugify(category.name), description: category.description || null };
+  if (category.id) await apiClient.put(`/categories/${category.id}`, payload);
+  else { const response = await apiClient.post("/categories", payload); category = { ...category, id: response.data.id }; }
+  return { ...category, ...payload };
+}
+export async function deleteCategory(id) { await apiClient.delete(`/categories/${id}`); }
+
+export async function getOrders() {
+  const orders = await data(apiClient.get("/orders/admin/all"));
+  return orders.map((order) => ({ ...order, items: Number(order.item_count || 0), payment_method: order.payment_method || "cod", placed_at: order.created_at }));
+}
+export async function getOrderItems(orderId) { return data(apiClient.get(`/orders/admin/${orderId}/items`)); }
+export async function updateOrderStatus(orderId, status) { await apiClient.patch(`/orders/${orderId}/status`, { status }); }
+
+export async function getCustomers() {
+  const customers = await data(apiClient.get("/customers", { params: { limit: 100 } }));
+  return customers.map((customer) => ({ ...customer, joined_at: customer.created_at }));
+}
+
+export async function getPromotions() { return (await data(apiClient.get("/promotions"))).map(mapPromotion); }
+export async function savePromotion(promo) {
+  const payload = { code: promo.code, discount_type: promo.type, discount_value: Number(promo.value), is_active: promo.status === "active", expires_at: promo.expires_at === "—" ? null : promo.expires_at };
+  if (promo.id) await apiClient.patch(`/promotions/${promo.id}`, payload);
+  else { const response = await apiClient.post("/promotions", payload); promo = { ...promo, id: response.data.id }; }
+  return mapPromotion({ ...promo, ...payload, used_count: promo.usage || 0 });
+}
+export async function deletePromotion(id) { await apiClient.delete(`/promotions/${id}`); }
+
+export async function getReviews() { return data(apiClient.get("/reviews/admin/all")); }
+export async function moderateReview(id, status) { await apiClient.patch(`/reviews/${id}/status`, { status }); }
+export async function getPayments() { return data(apiClient.get("/payments/admin/all")); }
+
+const defaultSettings = { store: { name: "ZeeScents", supportEmail: "", phone: "", address: "" }, shipping: { flatRate: 200, freeThreshold: 0, codEnabled: true }, tax: { taxPercent: 0, taxInclusive: true }, notifications: { orderEmails: true, lowStockAlerts: true, marketingEmails: false } };
+export async function getSettings() { return { ...defaultSettings, ...(await data(apiClient.get("/admin/settings"))) }; }
+export async function saveSettings(section, values) { return data(apiClient.put(`/admin/settings/${section}`, values)); }
+
+// CMS
+export async function getCmsPages() { return (await apiClient.get("/cms/pages")).data; }
+export async function updateCmsSection(pageId, sectionId, content) { return (await apiClient.put(`/cms/sections/${pageId}/${sectionId}`, { content })).data; }
+export async function reorderCmsSections(pageId, sections) { return (await apiClient.put(`/cms/pages/${pageId}/reorder`, { sections })).data; }
+export async function uploadCmsImage(file) {
+  const payload = new FormData();
+  payload.append("image", file);
+  const response = await apiClient.post("/cms/upload", payload);
+  return response.data.data.image_url;
+}

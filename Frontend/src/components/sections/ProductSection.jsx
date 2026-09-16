@@ -7,7 +7,17 @@ import { useSelector } from "react-redux";
 
 const ProductSection = () => {
   const products = useSelector((state) => state.products?.items);
-  const visibleProducts = useMemo(() => (products || []).slice(0, 3), [products]);
+  const sectionState = useSelector((state) => state.site.sections.find(s => s.id === "new-arrivals"));
+  
+  const visibleProducts = useMemo(() => {
+    const allProducts = products || [];
+    const slugs = sectionState?.content?.product_slugs;
+    if (slugs && typeof slugs === 'string') {
+      const slugArray = slugs.split(",").map(s => s.trim()).filter(Boolean);
+      return slugArray.map(slug => allProducts.find(p => p.slug === slug)).filter(Boolean);
+    }
+    return allProducts.slice(0, 6);
+  }, [products, sectionState]);
 
   return (
     <section className="bg-[#f8f8f8] px-4 sm:px-6 md:px-10 lg:px-16 xl:px-20 py-12 sm:py-16 md:py-20">
@@ -20,20 +30,14 @@ const ProductSection = () => {
               New scents in <br /> our latest drop
             </>
           }
-          ctaLabel="See all collections"
-          ctaLink="/collections"
+          ctaLabel="Shop Now"
+          ctaLink="/shops"
         />
 
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {visibleProducts.map((product, index) => (
             <SampleProduct key={index} {...product} />
           ))}
-
-          <div className="hidden sm:contents">
-            {(products || []).slice(3).map((product, index) => (
-              <SampleProduct key={index + 3} {...product} />
-            ))}
-          </div>
         </div>
       </div>
     </section>

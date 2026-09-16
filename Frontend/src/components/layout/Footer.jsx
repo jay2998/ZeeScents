@@ -7,24 +7,20 @@ import {
 import { Link } from "react-router-dom";
 
 const shopLinks = [
-  { name: "New Arrivals", path: "/new-arrivals" },
+  { name: "Shop All", path: "/shops" },
   { name: "Collections", path: "/collections" },
-  { name: "Bestsellers", path: "/bestsellers" },
-  { name: "Sale", path: "/sale" },
+  { name: "Wishlist", path: "/wishlist" },
 ];
 
 const companyLinks = [
   { name: "About Us", path: "/about" },
-  { name: "Careers", path: "/careers" },
-  { name: "Press", path: "/press" },
-  { name: "Blog", path: "/blog" },
+  { name: "Contact", path: "/contact" },
 ];
 
 const supportLinks = [
   { name: "FAQ", path: "/faq" },
   { name: "Shipping & Returns", path: "/shipping-returns" },
-  { name: "Size Guide", path: "/size-guide" },
-  { name: "Contact", path: "/contact" },
+  { name: "My Orders", path: "/orders" },
 ];
 
 const Footer = () => {

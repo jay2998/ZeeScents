@@ -20,7 +20,6 @@ const NAV_LINKS = [
   { name: "ABOUT", path: "/about" },
   { name: "SHOP", path: "/shops" },
   { name: "COLLECTION", path: "/collections" },
-  { name: "BLOG", path: "/blog" },
   { name: "CONTACT", path: "/contact" },
 ];
 
@@ -135,10 +134,10 @@ const navbarSolid = isWhiteNavbar || isScrolled || isMobileMenuOpen;
             >
               <Search size={16} />
             </button>
-            <button
-              onClick={() => dispatch(openCart())}
+            <Link
+              to="/cart"
               className={`relative ${iconClass()}`}
-              aria-label="Open cart"
+              aria-label="Go to cart"
             >
               <Handbag size={16} />
               {cartCount > 0 && (
@@ -146,7 +145,7 @@ const navbarSolid = isWhiteNavbar || isScrolled || isMobileMenuOpen;
                   {cartCount}
                 </span>
               )}
-            </button>
+            </Link>
             <button
               onClick={() => dispatch(openLogin())}
               className={iconClass()}

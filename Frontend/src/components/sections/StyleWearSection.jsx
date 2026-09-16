@@ -1,3 +1,4 @@
+import { useSelector } from "react-redux";
 import {
   AlertCircle,
   Calendar,
@@ -32,88 +33,31 @@ const style42 = fragranceImage("photo-1608528577891-eb055944f2e7");
 const style51 = fragranceImage("photo-1619994403073-2cec844b8e63");
 const style52 = fragranceImage("photo-1547887538-e3a2f32cb1cc");
 
-const styleCards1 = [
-  {
-    id: 1,
-    title: "Everyday Freshness",
-    description: "Light, clean fragrances designed to feel effortless from morning through evening.",
-    style01,
-    style02,
-    features: [
-      { icon: Shirt, content: "All-day scent" },
-      { icon: Star, content: "Comfort" },
-      { icon: Sparkles, content: "Soft trail" },
-    ],
-  },
-  {
-    id: 2,
-    title: "Modern Compositions",
-    description:
-      "Contemporary notes balance brightness, depth and warmth for an expressive signature.",
-    style01: style11,
-    style02: style12,
-    features: [
-      { icon: BiColorFill, content: "Balance fit" },
-      { icon: Pentagon, content: "Modern" },
-      { icon: FcTreeStructure, content: "Structured" },
-    ],
-  },
-  {
-    id: 3,
-    title: "Effortless Layering",
-    description:
-      "Notes unfold naturally from first spray to dry-down, creating an intuitive scent journey.",
-    style01: style21,
-    style02: style22,
-    features: [
-      { icon: MdDashboard, content: "Versatile" },
-      { icon: Star, content: "Easy to Style" },
-      { icon: CombineIcon, content: "Layered" },
-    ],
-  },
-];
-
-const styleCards2 = [
-  {
-    id: 1,
-    title: "Daily Essentials",
-    description: "Essential scents to complement your daily rituals and memorable moments.",
-    style01: style31,
-    style02: style32,
-    features: [
-      { icon: Hexagon, content: "Core pieces" },
-      { icon: Calendar, content: "Everyday" },
-      { icon: GiClothesline, content: "Wearable" },
-    ],
-  },
-  {
-    id: 2,
-    title: "Lasting Design",
-    description:
-      "Thoughtful compositions focused on balance, longevity and real-life wearability.",
-    style01: style41,
-    style02: style42,
-    features: [
-      { icon: FingerprintIcon, content: "Practical" },
-      { icon: PiFunction, content: "Functional" },
-      { icon: MdDoubleArrow, content: "Adaptable" },
-    ],
-  },
-  {
-    id: 3,
-    title: "Clean Aesthetic",
-    description: "Refined fragrances that feel close to the skin and become unmistakably yours.",
-    style01: style51,
-    style02: style52,
-    features: [
-      { icon: IoAnalyticsSharp, content: "Clean Lines" },
-      { icon: AlertCircle, content: "Minimal" },
-      { icon: BsInfinity, content: "Timeless" },
-    ],
-  },
+// Icons and feature tags stay code-defined (they aren't practical to store as
+// JSON), but title/description/images per card are editable via CMS content.
+const CARD_TEMPLATES = [
+  { id: 1, title: "Everyday Freshness", description: "Light, clean fragrances designed to feel effortless from morning through evening.", style01, style02, features: [{ icon: Shirt, content: "All-day scent" }, { icon: Star, content: "Comfort" }, { icon: Sparkles, content: "Soft trail" }] },
+  { id: 2, title: "Modern Compositions", description: "Contemporary notes balance brightness, depth and warmth for an expressive signature.", style01: style11, style02: style12, features: [{ icon: BiColorFill, content: "Balance fit" }, { icon: Pentagon, content: "Modern" }, { icon: FcTreeStructure, content: "Structured" }] },
+  { id: 3, title: "Effortless Layering", description: "Notes unfold naturally from first spray to dry-down, creating an intuitive scent journey.", style01: style21, style02: style22, features: [{ icon: MdDashboard, content: "Versatile" }, { icon: Star, content: "Easy to Style" }, { icon: CombineIcon, content: "Layered" }] },
+  { id: 4, title: "Daily Essentials", description: "Essential scents to complement your daily rituals and memorable moments.", style01: style31, style02: style32, features: [{ icon: Hexagon, content: "Core pieces" }, { icon: Calendar, content: "Everyday" }, { icon: GiClothesline, content: "Wearable" }] },
+  { id: 5, title: "Lasting Design", description: "Thoughtful compositions focused on balance, longevity and real-life wearability.", style01: style41, style02: style42, features: [{ icon: FingerprintIcon, content: "Practical" }, { icon: PiFunction, content: "Functional" }, { icon: MdDoubleArrow, content: "Adaptable" }] },
+  { id: 6, title: "Clean Aesthetic", description: "Refined fragrances that feel close to the skin and become unmistakably yours.", style01: style51, style02: style52, features: [{ icon: IoAnalyticsSharp, content: "Clean Lines" }, { icon: AlertCircle, content: "Minimal" }, { icon: BsInfinity, content: "Timeless" }] },
 ];
 
 const StyleWearSection = () => {
+  const sectionState = useSelector((state) => state.site.sections.find((s) => s.id === "fragrance-guide"));
+  const overrides = sectionState?.content?.cards || [];
+
+  const cards = CARD_TEMPLATES.map((template) => {
+    const override = overrides.find((o) => o.id === template.id);
+    return override
+      ? { ...template, title: override.title || template.title, description: override.description || template.description, style01: override.style01 || template.style01, style02: override.style02 || template.style02 }
+      : template;
+  });
+
+  const row1 = cards.slice(0, 3);
+  const row2 = cards.slice(3, 6);
+
   return (
     <section className="bg-[#f8f8f8] px-4 sm:px-6 md:px-10 lg:px-16 xl:px-20 py-12 sm:py-16 md:py-20">
       <div className="flex w-full flex-col gap-8 sm:gap-10">
@@ -137,13 +81,13 @@ const StyleWearSection = () => {
 
         <div className="grid grid-cols-1 gap-6 lg:gap-8 xl:gap-10">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
-            {styleCards1.map((card) => (
+            {row1.map((card) => (
               <StyleCard key={card.id} card={card} />
             ))}
           </div>
 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3 xl:grid-cols-3">
-            {styleCards2.map((card) => (
+            {row2.map((card) => (
               <StyleCard key={card.id} card={card} />
             ))}
           </div>

@@ -3,9 +3,16 @@ import { useSelector } from "react-redux";
 import HeroSection from "../components/sections/HeroSection";
 import SampleProduct from "../components/SampleProduct";
 import { Leaf, RotateCcw, ShieldCheck, Truck } from "lucide-react";
+import { getCmsSection } from "../utils/cms";
 
 const CATEGORIES = ["All Products", "Woody & Oud", "Fresh & Citrus", "Floral", "Amber & Vanilla"];
-const hero01 = "https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=2200&q=90";
+const fallbackHeroImage = "https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=2200&q=90";
+const resolveImg = (url) => {
+  if (!url) return null;
+  if (url.startsWith("http")) return url;
+  if (url.startsWith("/uploads")) return `http://localhost:5000${url}`;
+  return url;
+};
 
 const TRUST = [
   { icon: <Truck size={22} strokeWidth={1.5} />, title: "Free Shipping", desc: "On all orders over $150" },
@@ -17,8 +24,14 @@ const TRUST = [
 const Shops = () => {
   const ALL_PRODUCTS = useSelector((state) => state.products?.items) || [];
   const loading = useSelector((state) => state.products.loading);
+  const pages = useSelector((state) => state.site.pages);
   const [active, setActive] = useState("All Products");
   const [query, setQuery] = useState("");
+
+  // Content editable from the admin Website Editor -> Shop / Catalog page
+  const header = getCmsSection(pages, "shop", "header") || {};
+  const promos = getCmsSection(pages, "shop", "promos") || {};
+  const heroImage = resolveImg(header.image) || fallbackHeroImage;
 
   const filtered = ALL_PRODUCTS.filter((product) => {
     const categoryName = product.category_name || product.category || "";
@@ -32,13 +45,19 @@ const Shops = () => {
     <div>
       <HeroSection
         mode="shop"
-        image={hero01}
+        image={heroImage}
         badge={{ label: "Shop", text: "Curated for you" }}
-        heading="Find your signature scent"
-        subtext="Browse our latest fragrances and timeless favourites"
+        heading={header.title || "Find your signature scent"}
+        subtext={header.subtitle || "Browse our latest fragrances and timeless favourites"}
         primaryLabel="New Arrivals"
         secondaryLabel="Best Sellers"
       />
+
+      {promos.banner_text && (
+        <div className="bg-black px-4 py-2.5 text-center text-xs font-medium tracking-wide text-white sm:text-sm">
+          {promos.banner_text}
+        </div>
+      )}
 
       <section className="bg-white px-4 py-14 sm:px-8 md:px-12 lg:px-20 xl:px-28">
         <div className="mx-auto max-w-6xl flex flex-col gap-10">

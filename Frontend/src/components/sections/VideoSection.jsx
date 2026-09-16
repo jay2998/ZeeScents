@@ -1,21 +1,34 @@
 import { useEffect, useRef } from "react";
-import video from "../../assets/video_shop.mp4";
+import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
+import video from "../../assets/video_shop.mp4";
+
+const DEFAULTS = {
+  heading: "A fragrance for every memory",
+  subtext: "We create expressive, long-lasting scents from nuanced notes and treasured ingredients—made to become part of your signature.",
+  primaryLabel: "More About Us",
+  primaryLink: "/about",
+  secondaryLabel: "Contact Us",
+  secondaryLink: "/contact",
+  video_url: "",
+};
 
 const VideoSection = () => {
   const videoRef = useRef(null);
+  const sectionState = useSelector((state) => state.site.sections.find((s) => s.id === "brand-film"));
+  const content = { ...DEFAULTS, ...(sectionState?.content || {}) };
 
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.play().catch(() => {});
     }
-  }, []);
+  }, [content.video_url]);
 
   return (
     <section className="relative w-full overflow-hidden bg-black">
       <video
         ref={videoRef}
-        src={video}
+        src={content.video_url || video}
         loop
         preload="auto"
         playsInline
@@ -45,28 +58,27 @@ const VideoSection = () => {
             className="font-display text-[clamp(2rem,5vw,4.25rem)] font-semibold leading-[1.05] tracking-tight text-white"
             style={{ textWrap: "balance" }}
           >
-            A fragrance for every memory
+            {content.heading}
           </h2>
           <p className="mt-4 text-sm leading-7 text-white/78 sm:text-base md:text-lg">
-            We create expressive, long-lasting scents from nuanced notes and
-            treasured ingredients—made to become part of your signature.
+            {content.subtext}
           </p>
         </div>
 
         <div className="mt-8 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row">
           <Link
-            to="/about"
+            to={content.primaryLink}
             className="inline-flex w-full items-center justify-center rounded-full bg-white px-6 py-3 text-[15px] font-medium tracking-tight text-black transition-all duration-300 hover:bg-white/90 sm:w-auto"
           >
-            More About Us
+            {content.primaryLabel}
           </Link>
 
           <Link
-            to="/contact"
+            to={content.secondaryLink}
             className="inline-flex w-full items-center justify-center rounded-full border border-white/20 px-6 py-3 text-[15px] font-medium tracking-tight text-white backdrop-blur-md transition-all duration-300 hover:bg-white/15 sm:w-auto"
             style={{ backgroundColor: "rgba(255, 255, 255, 0.10)" }}
           >
-            Contact Us
+            {content.secondaryLabel}
           </Link>
         </div>
       </div>

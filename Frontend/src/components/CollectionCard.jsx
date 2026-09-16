@@ -90,9 +90,9 @@ const CollectionCard = ({
             </div>
           </div>
 
-          <Link to='/collections'>
+          <Link to='/shops'>
           <button className="cursor-pointer inline-flex w-full items-center justify-center rounded-full bg-black px-5 py-3 text-sm font-medium text-white transition hover:bg-neutral-800 sm:w-auto whitespace-nowrap">
-            All collections
+            Shop Now
           </button>
           </Link>
         </div>

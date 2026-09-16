@@ -1,9 +1,11 @@
 import { useState } from "react";
+import { useSelector } from "react-redux";
 import HeroSection from "../components/sections/HeroSection";
 import hero01 from "../assets/contactHero.avif";
 import contactSide from "../assets/contactSide.avif";
 import { Mail, MapPin, Phone, Send } from "lucide-react";
 import { BsFacebook, BsInstagram, BsTwitter } from "react-icons/bs";
+import { getCmsSection } from "../utils/cms";
 
 const FAQS = [
   { q: "How long does shipping take?", a: "Standard shipping takes 5–7 business days. Express shipping (2–3 days) is available at checkout." },
@@ -14,16 +16,25 @@ const FAQS = [
   { q: "How should I store my perfume?", a: "Keep the bottle upright in a cool, dry place away from heat and direct sunlight." },
 ];
 
-const INFO = [
-  { icon: <Mail size={18} strokeWidth={1.5} />, label: "Email Us", value: "hello@zeescents.com", sub: "We reply within 24 hours" },
-  { icon: <Phone size={18} strokeWidth={1.5} />, label: "Call Us", value: "+92 300 000 0000", sub: "Mon–Fri, 9am to 6pm" },
-  { icon: <MapPin size={18} strokeWidth={1.5} />, label: "Visit Us", value: "Lahore, Pakistan", sub: "By appointment only" },
-];
-
 const Contact = () => {
   const [openFaq, setOpenFaq] = useState(null);
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
   const [submitted, setSubmitted] = useState(false);
+
+  const pages = useSelector((state) => state.site.pages);
+  const storeInfo = useSelector((state) => state.site.storeInfo);
+  // Editable from the admin Website Editor -> Contact page (heading/subtitle)
+  const formText = getCmsSection(pages, "contact", "form_text") || {};
+  // Editable from admin Settings -> Store details (name/email/phone/address) —
+  // this is the actual source of truth for "Visit Us"; CMS "info" section is
+  // kept only as a fallback for anything Settings hasn't been filled in yet.
+  const info = getCmsSection(pages, "contact", "info") || {};
+
+  const INFO = [
+    { icon: <Mail size={18} strokeWidth={1.5} />, label: "Email Us", value: storeInfo.supportEmail || info.email || "hello@zeescents.com", sub: "We reply within 24 hours" },
+    { icon: <Phone size={18} strokeWidth={1.5} />, label: "Call Us", value: storeInfo.phone || info.phone || "+92 300 000 0000", sub: "Mon–Fri, 9am to 6pm" },
+    { icon: <MapPin size={18} strokeWidth={1.5} />, label: "Visit Us", value: storeInfo.address || info.address || "Lahore, Pakistan", sub: "By appointment only" },
+  ];
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
   const handleSubmit = (event) => {
@@ -37,17 +48,17 @@ const Contact = () => {
   mode="contact"
   image={hero01}
   badge={{ label: "Hello", text: "We'd love to hear from you" }}
-  heading="Let's start a conversation"
-  subtext="Have a question, collaboration idea, or just want to say hi? Our team is here to help."
+  heading={formText.title || "Let's start a conversation"}
+  subtext={formText.subtitle || "Have a question, collaboration idea, or just want to say hi? Our team is here to help."}
   primaryLabel="Send a Message"
   secondaryLabel="Visit Our Store"
 />
 
-      <section className="bg-[#FAFAF7] px-4 py-10 sm:px-6 sm:py-12 md:px-8 md:py-16 lg:px-12 lg:py-20 xl:px-20 2xl:px-28">
+      <section className="bg-[#f8f8f8] px-4 py-16 sm:px-8 md:px-12 lg:px-20 xl:px-28">
         <div className="mx-auto max-w-7xl">
           <div className="mb-10 flex flex-col items-start justify-between gap-4 lg:mb-14 lg:flex-row lg:items-end">
             <div>
-              <span className="font-mono text-[10px] tracking-[0.25em] uppercase text-[#7A2331] sm:text-[11px]">
+              <span className="font-mono text-[10px] tracking-[0.25em] uppercase text-[#c9a96e] sm:text-[11px]">
                 ZeeScents — Get in touch
               </span>
               <h2 className="mt-3 font-display text-[30px] leading-[1.05] font-medium text-black sm:text-[40px] md:text-[50px] lg:text-[54px]">
@@ -72,7 +83,7 @@ const Contact = () => {
 
               <div className="absolute left-4 top-4 z-10 flex flex-col items-center sm:left-6 sm:top-6">
                 <div className="h-3 w-px bg-black/30" />
-                <div className="mt-0 flex items-center gap-2 rounded-sm border border-black/10 bg-[#FAFAF7] px-3 py-2 shadow-md sm:px-4">
+                <div className="mt-0 flex items-center gap-2 rounded-sm border border-black/10 bg-[#f8f8f8] px-3 py-2 shadow-md sm:px-4">
                   <span className="h-2 w-2 rounded-full border border-black/40" />
                   <span className="font-mono text-[9px] tracking-[0.2em] uppercase text-black/70 sm:text-[10px]">
                     ZEESCENTS · Lahore, PK
@@ -129,7 +140,7 @@ const Contact = () => {
                   <span className="font-display text-xl font-medium text-black sm:text-2xl">
                     Send message
                   </span>
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black text-white transition-colors duration-300 group-hover:bg-[#7A2331] sm:h-12 sm:w-12">
+                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black text-white transition-colors duration-300 group-hover:bg-[#c9a96e] sm:h-12 sm:w-12">
                     <Send size={16} />
                   </span>
                 </button>
@@ -148,7 +159,7 @@ const Contact = () => {
         <div className="mx-auto max-w-7xl">
           <div className="mb-8 flex flex-col items-start justify-between gap-4 lg:mb-10 lg:flex-row lg:items-end">
             <div>
-              <span className="font-mono text-[10px] tracking-[0.25em] uppercase text-[#7A2331] sm:text-[11px]">
+              <span className="font-mono text-[10px] tracking-[0.25em] uppercase text-[#c9a96e] sm:text-[11px]">
                 Frequently asked
               </span>
               <h2 className="mt-3 font-display text-[30px] leading-[1.05] font-medium text-black sm:text-[40px] md:text-[50px] lg:text-[54px]">
@@ -164,7 +175,7 @@ const Contact = () => {
               <button
                 key={i}
                 type="button"
-                className="cursor-pointer overflow-hidden rounded-2xl border border-black/6 bg-[#FAFAF7] text-left"
+                className="cursor-pointer overflow-hidden rounded-2xl border border-black/6 bg-[#f8f8f8] text-left"
                 onClick={() => setOpenFaq(openFaq === i ? null : i)}
               >
                 <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6">
@@ -172,7 +183,7 @@ const Contact = () => {
                     {faq.q}
                   </span>
                   <span
-                    className={`text-[#7A2331] transition-transform duration-300 ${
+                    className={`text-[#c9a96e] transition-transform duration-300 ${
                       openFaq === i ? "rotate-45" : ""
                     }`}
                   >
@@ -196,9 +207,9 @@ const Contact = () => {
 };
 
 const FormField = ({ index, label, ...props }) => (
-  <div className="flex flex-col gap-2 border-b border-black/10 pb-3 transition-colors duration-300 focus-within:border-[#7A2331]">
+  <div className="flex flex-col gap-2 border-b border-black/10 pb-3 transition-colors duration-300 focus-within:border-[#c9a96e]">
     <label className="flex items-baseline gap-2 font-mono text-[11px] tracking-[0.2em] uppercase text-black/35">
-      <span className="text-[#7A2331]">{index}</span>
+      <span className="text-[#c9a96e]">{index}</span>
       {label}
     </label>
     <input
@@ -209,9 +220,9 @@ const FormField = ({ index, label, ...props }) => (
 );
 
 const FormArea = ({ index, label, ...props }) => (
-  <div className="flex min-h-[160px] flex-1 flex-col gap-2 border-b border-black/10 pb-3 transition-colors duration-300 focus-within:border-[#7A2331]">
+  <div className="flex min-h-[160px] flex-1 flex-col gap-2 border-b border-black/10 pb-3 transition-colors duration-300 focus-within:border-[#c9a96e]">
     <label className="flex items-baseline gap-2 font-mono text-[11px] tracking-[0.2em] uppercase text-black/35">
-      <span className="text-[#7A2331]">{index}</span>
+      <span className="text-[#c9a96e]">{index}</span>
       {label}
     </label>
     <textarea

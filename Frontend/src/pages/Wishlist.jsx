@@ -1,8 +1,10 @@
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { Heart, Trash2 } from "lucide-react";
 
 import { removeFromWishlist } from "../features/wishlist/wishlistSlice";
+import { fetchWishlist, removeFromWishlistThunk } from "../features/wishlist/wishlistThunks";
 import { addToCartThunk as addToCart } from "../features/cart/cartThunks";
 import { openCart, openLogin } from "../store/slice/Uislice";
 import { parsePrice, formatPrice } from "../utils/price";
@@ -15,6 +17,21 @@ const Wishlist = () => {
 
   const isAuthenticated = useSelector(state => state.auth.isAuthenticated);
 
+  // Logged-in users' wishlists live on the server — pull the real list on
+  // arrival so it reflects what was saved from any device/session, not
+  // just whatever's cached in this browser's localStorage.
+  useEffect(() => {
+    if (isAuthenticated) dispatch(fetchWishlist());
+  }, [isAuthenticated, dispatch]);
+
+  const handleRemove = (product) => {
+    if (isAuthenticated) {
+      dispatch(removeFromWishlistThunk({ productId: product.id, slug: product.slug }));
+    } else {
+      dispatch(removeFromWishlist(product.slug));
+    }
+  };
+
   const handleMoveToBag = (product) => {
     if (!isAuthenticated) {
       dispatch(openLogin());
@@ -24,7 +41,7 @@ const Wishlist = () => {
     dispatch(
       addToCart({ productId: product.id, quantity: 1 }),
     );
-    dispatch(removeFromWishlist(product.slug));
+    handleRemove(product);
     dispatch(openCart());
   };
 
@@ -59,7 +76,7 @@ const Wishlist = () => {
                   </div>
                   <button
                     aria-label="Remove from wishlist"
-                    onClick={() => dispatch(removeFromWishlist(product.slug))}
+                    onClick={() => handleRemove(product)}
                     className="text-black/40 transition hover:text-black"
                   >
                     <Trash2 size={17} />

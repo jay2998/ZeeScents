@@ -1,11 +1,3 @@
-import mysql from "mysql2/promise";
-import { config } from "../config/env.js";
-
-const pool = mysql.createPool({
-  ...config.db,
-  waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0
-});
-
+// Deprecated: use src/config/db.js instead
+import pool from "../config/db.js";
 export default pool;

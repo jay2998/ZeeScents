@@ -1,0 +1,61 @@
+import { AuthService } from "./auth.service.js";
+import { CartService } from "../cart/cart.service.js";
+
+export class AuthController {
+  static async signup(req, res, next) {
+    try {
+      const { email, password, first_name, last_name, firstName, lastName } = req.body;
+      const fName = first_name || firstName;
+      const lName = last_name || lastName;
+
+      const result = await AuthService.signup({ email, password, first_name: fName, last_name: lName });
+      
+      // Merge guest cart if present
+      const guestToken = String(req.get("X-Guest-Cart") || "").trim();
+      if (guestToken) {
+        await CartService.mergeGuestCartIntoUserCart(guestToken, result.user.id);
+      }
+
+      // Return exactly what old frontend expects
+      return res.status(201).json({
+        success: true,
+        token: result.token,
+        user: result.user
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async login(req, res, next) {
+    try {
+      const result = await AuthService.login(req.body);
+      
+      // Merge guest cart if present
+      const guestToken = String(req.get("X-Guest-Cart") || "").trim();
+      if (guestToken) {
+        await CartService.mergeGuestCartIntoUserCart(guestToken, result.user.id);
+      }
+
+      return res.json({
+        success: true,
+        token: result.token,
+        user: result.user
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  static async getMe(req, res, next) {
+    try {
+      const user = await AuthService.getCurrentUser(req.user.id);
+      return res.json({
+        success: true,
+        user
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+}

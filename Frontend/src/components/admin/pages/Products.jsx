@@ -1,0 +1,359 @@
+import { useMemo, useState, useRef } from "react";
+import { Plus, Pencil, Trash2, Image as ImageIcon, X, UploadCloud, Star } from "lucide-react";
+import { PageHeader } from "../components/ui/PageHeader";
+import { DataTable } from "../components/ui/DataTable";
+import { StatusBadge } from "../components/ui/StatusBadge";
+import { SearchInput } from "../components/ui/SearchInput";
+import { FilterSelect } from "../components/ui/FilterSelect";
+import { Button } from "../components/ui/Button";
+import { Modal } from "../components/ui/Modal";
+import { ConfirmModal } from "../components/ui/ConfirmModal";
+import { FormField, TextInput, Select } from "../components/ui/FormField";
+import { useAdminResource } from "../hooks/useAdminResource";
+import { useToast } from "../components/ui/Toast";
+import { getProducts, saveProduct, deleteProduct } from "../api/adminService";
+import { formatPrice } from "../../../utils/price";
+
+const STATUS_OPTIONS = [
+  { value: "all", label: "All statuses" },
+  { value: "active", label: "Active" },
+  { value: "low_stock", label: "Low stock" },
+  { value: "out_of_stock", label: "Out of stock" },
+  { value: "draft", label: "Draft" },
+];
+
+const MAX_IMAGES = 5;
+
+// images: [{ id, file?: File, url?: string (existing, from server), preview: string, isCover: boolean }]
+const emptyForm = { name: "", category_name: "", price: "", stock: "", status: "draft", sku: "", images: [] };
+
+const resolveImg = (url) => {
+  if (!url) return "";
+  if (url.startsWith("http")) return url;
+  if (url.startsWith("/uploads")) return `http://localhost:5000${url}`;
+  return url;
+};
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+export const Products = () => {
+  const { data: products, loading, error, reload, setData } = useAdminResource(getProducts, []);
+  const { push } = useToast();
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("all");
+  const [modal, setModal] = useState(null); // { mode: 'create' | 'edit', form }
+  const [saving, setSaving] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef(null);
+  const nameInputRef = useRef(null);
+
+  const filtered = useMemo(() => {
+    return (products || []).filter((p) => {
+      const matchesQuery = !query || p.name.toLowerCase().includes(query.toLowerCase()) || p.sku?.toLowerCase().includes(query.toLowerCase());
+      const matchesStatus = status === "all" || p.status === status;
+      return matchesQuery && matchesStatus;
+    });
+  }, [products, query, status]);
+
+  // Focus the name field exactly once, when the modal transitions from closed -> open.
+  // Deliberately NOT re-run on every keystroke/re-render — that was the cause of focus
+  // jumping back to this field whenever another field's value changed.
+  const openModal = (next) => {
+    setModal(next);
+    requestAnimationFrame(() => nameInputRef.current?.focus());
+  };
+
+  const openCreate = () => openModal({ mode: "create", form: emptyForm });
+
+  const openEdit = (product) => {
+    const existingImages = (product.images || (product.image_url ? [product.image_url] : [])).map((url, i) => ({
+      id: uid(),
+      url,
+      preview: resolveImg(url),
+      isCover: i === 0,
+    }));
+    openModal({
+      mode: "edit",
+      form: { ...product, price: String(product.price), stock: String(product.stock), images: existingImages },
+    });
+  };
+
+  const addFiles = (fileList) => {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    setModal((m) => {
+      const room = MAX_IMAGES - m.form.images.length;
+      if (room <= 0) {
+        push(`You can upload up to ${MAX_IMAGES} images per product.`, "error");
+        return m;
+      }
+      const toAdd = files.slice(0, room).map((file, i) => ({
+        id: uid(),
+        file,
+        preview: URL.createObjectURL(file),
+        isCover: m.form.images.length === 0 && i === 0,
+      }));
+      if (files.length > room) push(`Only ${room} more image${room === 1 ? "" : "s"} could be added (max ${MAX_IMAGES}).`, "error");
+      return { ...m, form: { ...m.form, images: [...m.form.images, ...toAdd] } };
+    });
+  };
+
+  const removeImage = (id) => {
+    setModal((m) => {
+      const images = m.form.images.filter((img) => img.id !== id);
+      if (images.length && !images.some((img) => img.isCover)) images[0].isCover = true;
+      return { ...m, form: { ...m.form, images } };
+    });
+  };
+
+  const setCover = (id) => {
+    setModal((m) => ({
+      ...m,
+      form: { ...m.form, images: m.form.images.map((img) => ({ ...img, isCover: img.id === id })) },
+    }));
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setDragOver(false);
+    addFiles(e.dataTransfer.files);
+  };
+
+  const submit = async (e) => {
+  e.preventDefault();
+  setSaving(true);
+  try {
+    const { images, ...rest } = modal.form;
+    const cover = images.find((img) => img.isCover) || images[0];
+
+    const productToSave = {
+      ...rest,
+      price: Number(rest.price),
+      stock: Number(rest.stock),
+      // adminService.saveProduct reads these two directly:
+      image: cover?.file instanceof File ? cover.file : undefined,
+      image_url: cover?.file ? undefined : cover?.url,
+    };
+
+    const saved = await saveProduct(productToSave);
+    setData((prev) => {
+      const exists = prev.some((p) => p.id === saved.id);
+      return exists ? prev.map((p) => (p.id === saved.id ? saved : p)) : [saved, ...prev];
+    });
+    push(modal.mode === "create" ? "Product added." : "Product updated.", "success");
+    setModal(null);
+  } catch {
+    push("Couldn't save this product. Try again.", "error");
+  } finally {
+    setSaving(false);
+  }
+};
+
+  const confirmDelete = async () => {
+    try {
+      await deleteProduct(pendingDelete.id);
+      setData((prev) => prev.filter((p) => p.id !== pendingDelete.id));
+      push("Product deleted.", "success");
+    } catch {
+      push("Couldn't delete this product.", "error");
+    } finally {
+      setPendingDelete(null);
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Products"
+        description="Manage your fragrance catalog, pricing and stock levels."
+        actions={
+          <Button variant="gold" icon={Plus} onClick={openCreate}>
+            Add product
+          </Button>
+        }
+      />
+
+      <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-zs-beigeLine bg-zs-beige/30 p-3 sm:flex-row sm:items-center sm:justify-between">
+        <SearchInput value={query} onChange={setQuery} placeholder="Search by name or SKU…" label="Search products" />
+        <FilterSelect label="Filter by status" value={status} onChange={setStatus} options={STATUS_OPTIONS} />
+      </div>
+
+      <div className="overflow-hidden rounded-2xl border border-zs-beigeLine bg-[var(--zs-white)] shadow-zs">
+        <DataTable
+          loading={loading}
+          error={error}
+          onRetry={reload}
+          emptyTitle="No products found"
+          emptyDescription="Try a different search, or add your first product."
+          rows={filtered}
+          columns={[
+            {
+              key: "image",
+              label: "",
+              render: (p) => (
+                <div className="h-11 w-11 overflow-hidden rounded-lg border border-zs-beigeLine bg-zs-beige/50">
+                  {p.image_url ? (
+                    <img src={resolveImg(p.image_url)} alt={p.name} className="h-full w-full object-cover" />
+                  ) : (
+                    <ImageIcon className="h-full w-full p-2.5 text-zs-charcoal/25" />
+                  )}
+                </div>
+              ),
+            },
+            {
+              key: "name",
+              label: "Product",
+              render: (p) => (
+                <div>
+                  <p className="font-medium text-zs-charcoal">{p.name}</p>
+                  <p className="text-xs text-zs-charcoal/45">{p.sku}</p>
+                </div>
+              ),
+            },
+            { key: "category_name", label: "Category", render: (p) => <span className="text-zs-charcoal/70">{p.category_name}</span> },
+            { key: "stock", label: "Stock", render: (p) => <span className="tabular-nums text-zs-charcoal/70">{p.stock}</span> },
+            { key: "status", label: "Status", render: (p) => <StatusBadge value={p.status} /> },
+            { key: "price", label: "Price", render: (p) => <span className="font-medium tabular-nums">{formatPrice(p.price)}</span>, className: "text-right" },
+            {
+              key: "actions",
+              label: "",
+              className: "text-right",
+              render: (p) => (
+                <div className="flex justify-end gap-1.5">
+                  <button aria-label={`Edit ${p.name}`} onClick={() => openEdit(p)} className="rounded-lg p-2 text-zs-charcoal/55 transition-colors hover:bg-zs-gold/10 hover:text-zs-gold">
+                    <Pencil size={15} />
+                  </button>
+                  <button aria-label={`Delete ${p.name}`} onClick={() => setPendingDelete(p)} className="rounded-lg p-2 text-zs-charcoal/55 transition-colors hover:bg-red-50 hover:text-zs-danger">
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+        />
+      </div>
+
+      <Modal
+        open={!!modal}
+        onClose={() => setModal(null)}
+        title={modal?.mode === "create" ? "Add product" : "Edit product"}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setModal(null)}>
+              Cancel
+            </Button>
+            <Button variant="gold" form="product-form" type="submit" disabled={saving}>
+              {saving ? "Saving…" : modal?.mode === "create" ? "Add product" : "Save changes"}
+            </Button>
+          </>
+        }
+      >
+        {modal && (
+          <form id="product-form" onSubmit={submit} className="flex flex-col gap-5">
+            {/* Image gallery — up to 5 images, click a thumbnail to set it as the cover/display image */}
+            <div className="flex flex-col gap-2">
+              <label className="text-sm font-medium text-zs-charcoal">
+                Product images <span className="text-zs-charcoal/40">({modal.form.images.length}/{MAX_IMAGES})</span>
+              </label>
+              <div className="flex flex-wrap gap-3">
+                {modal.form.images.map((img) => (
+                  <div
+                    key={img.id}
+                    onClick={() => setCover(img.id)}
+                    className={`group relative h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 transition-colors ${
+                      img.isCover ? "border-zs-gold" : "border-zs-beigeLine hover:border-zs-gold/50"
+                    }`}
+                  >
+                    <img src={img.preview} alt="" className="h-full w-full object-cover" />
+                    {img.isCover && (
+                      <span className="absolute left-1 top-1 flex items-center gap-0.5 rounded-full bg-zs-gold px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                        <Star size={9} fill="white" /> Cover
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      aria-label="Remove image"
+                      onClick={(e) => { e.stopPropagation(); removeImage(img.id); }}
+                      className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+
+                {modal.form.images.length < MAX_IMAGES && (
+                  <div
+                    onClick={() => fileInputRef.current?.click()}
+                    onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                    onDragLeave={() => setDragOver(false)}
+                    onDrop={handleDrop}
+                    className={`flex h-20 w-20 shrink-0 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed text-zs-charcoal/40 transition-colors ${
+                      dragOver ? "border-zs-gold bg-zs-gold/10 text-zs-gold" : "border-zs-beigeLine bg-zs-beige/30 hover:border-zs-gold hover:text-zs-gold"
+                    }`}
+                  >
+                    <UploadCloud size={18} className="mb-1" />
+                    <span className="text-[10px]">Upload</span>
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      className="hidden"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }}
+                    />
+                  </div>
+                )}
+              </div>
+              <p className="text-[11px] text-zs-charcoal/40">Click an image to set it as the cover shown in the catalog.</p>
+            </div>
+
+            <FormField label="Product name" htmlFor="p-name" required>
+              <TextInput
+                ref={nameInputRef}
+                id="p-name"
+                required
+                value={modal.form.name}
+                onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, name: e.target.value } }))}
+              />
+            </FormField>
+
+            <div className="grid grid-cols-2 gap-4">
+              <FormField label="Category" htmlFor="p-cat">
+                <TextInput id="p-cat" value={modal.form.category_name} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, category_name: e.target.value } }))} />
+              </FormField>
+              <FormField label="SKU" htmlFor="p-sku">
+                <TextInput id="p-sku" value={modal.form.sku} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, sku: e.target.value } }))} />
+              </FormField>
+            </div>
+
+            <div className="grid grid-cols-3 gap-4">
+              <FormField label="Price (PKR)" htmlFor="p-price" required>
+                <TextInput id="p-price" type="number" min="0" required value={modal.form.price} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, price: e.target.value } }))} />
+              </FormField>
+              <FormField label="Stock" htmlFor="p-stock" required>
+                <TextInput id="p-stock" type="number" min="0" required value={modal.form.stock} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, stock: e.target.value } }))} />
+              </FormField>
+              <FormField label="Status" htmlFor="p-status">
+                <Select id="p-status" value={modal.form.status} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, status: e.target.value } }))}>
+                  <option value="draft">Draft</option>
+                  <option value="active">Active</option>
+                  <option value="low_stock">Low stock</option>
+                  <option value="out_of_stock">Out of stock</option>
+                </Select>
+              </FormField>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <ConfirmModal
+        open={!!pendingDelete}
+        onClose={() => setPendingDelete(null)}
+        onConfirm={confirmDelete}
+        title="Delete this product?"
+        description={pendingDelete ? `"${pendingDelete.name}" will be removed from the catalog. This can't be undone.` : ""}
+        confirmLabel="Delete product"
+      />
+    </div>
+  );
+};

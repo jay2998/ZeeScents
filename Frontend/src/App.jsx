@@ -6,14 +6,12 @@ import Shops from "./pages/Shops";
 import Collection from "./pages/Collection";
 import MainLayout from "./components/layout/MainLayout";
 import Contact from "./pages/Contact";
-import Blog from "./pages/Blog";
-import BlogPost from "./pages/BlogPost";
 import ScrollToTop from "./components/ScrollToTop";
 import ProductDetails from "./pages/ProductDetails";
 import ProtectedRoute from "./components/protection/ProtectedRoute";
 import Dashboard from "./components/user/Dashboard";
 import AdminRoute from "./components/protection/AdminRoute";
-import { AdminDashboard } from "./components/admin/AdminDashboard";
+import { AdminLayout, adminRouteChildren } from "./components/admin/adminRoutes";
 import CartPage from "./pages/CartPage";
 import Checkout from "./pages/Checkout";
 import OrderSuccess from "./pages/OrderSuccess";
@@ -25,16 +23,29 @@ import ShippingReturns from "./pages/ShippingReturns";
 import NotFound from "./pages/NotFound";
 
 import { useEffect } from "react";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import { fetchProducts } from "./features/products/productsThunks";
 import { fetchCart } from "./features/cart/cartThunks";
+import { fetchCMSData, fetchStoreInfo } from "./features/site/siteThunks";
+import { fetchWishlist } from "./features/wishlist/wishlistThunks";
 
 const App = () => {
   const dispatch = useDispatch();
+  const isAuthenticated = useSelector((state) => state.auth.isAuthenticated);
+
   useEffect(() => {
     dispatch(fetchProducts());
     dispatch(fetchCart());
+    dispatch(fetchCMSData());
+    dispatch(fetchStoreInfo());
   }, [dispatch]);
+
+  // Separate effect keyed on auth state — the wishlist is only meaningful
+  // (and only fetchable) once a user is logged in, and should re-sync
+  // immediately after login rather than waiting for a page visit.
+  useEffect(() => {
+    if (isAuthenticated) dispatch(fetchWishlist());
+  }, [isAuthenticated, dispatch]);
   return (
     <BrowserRouter>
     <ScrollToTop/>
@@ -46,8 +57,6 @@ const App = () => {
           <Route path="/shop/:slug" element={<ProductDetails/>} />
           <Route path="/collections" element={<Collection />} />
           <Route path='/contact' element={<Contact/>} />
-          <Route path="/blog" element={<Blog/>} />
-          <Route path="/blog/:slug" element={<BlogPost/>} />
           <Route path="/cart" element={<CartPage/>} />
           <Route path="/checkout" element={<Checkout/>} />
           <Route path="/order-success/:orderId" element={<OrderSuccess/>} />
@@ -73,11 +82,11 @@ const App = () => {
             </ProtectedRoute>
         }/>
 
-        <Route path="/adminDashboard" element={
-          <AdminRoute>
-            <AdminDashboard/>
-          </AdminRoute>
-        } />
+        <Route path="/adminDashboard" element={<AdminRoute><AdminLayout /></AdminRoute>}>
+          {adminRouteChildren.map((route) => (
+            <Route key={route.path || "overview"} {...route} />
+          ))}
+        </Route>
 
         <Route path="*" element={<NotFound />} />
       </Routes>
@@ -86,4 +95,3 @@ const App = () => {
 };
 
 export default App;
-

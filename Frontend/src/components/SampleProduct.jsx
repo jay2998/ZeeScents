@@ -3,9 +3,16 @@ import { useState } from "react";
 import { LuSparkles } from "react-icons/lu";
 import { Link } from "react-router-dom";
 
+const resolveImg = (url) => {
+  if (!url) return "";
+  if (url.startsWith("http")) return url;
+  if (url.startsWith("/uploads")) return `http://localhost:5000${url}`;
+  return url;
+};
+
 const SampleProduct = ({ img1, img2, image_url, name, title, price, discount, slug }) => {
-  const displayImage = image_url || img1;
-  const displayHoverImage = image_url || img2 || img1;
+  const displayImage = resolveImg(image_url) || img1;
+  const displayHoverImage = resolveImg(image_url) || img2 || img1;
   const displayName = name || title;
   const displayPrice = typeof price === "number" ? "$" + price.toFixed(2) : price;
   const [hovered, setHovered] = useState(false);
@@ -14,7 +21,7 @@ const SampleProduct = ({ img1, img2, image_url, name, title, price, discount, sl
     <Link to={`/shop/${slug}`}>
     <div className="group flex cursor-pointer flex-col gap-3">
       <div
-        className="relative flex aspect-4/5 items-center justify-center overflow-hidden rounded-2xl bg-[#ededed]"
+        className="relative flex aspect-[4/3.2] items-center justify-center overflow-hidden rounded-2xl bg-[#ededed]"
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
         onTouchStart={() => setHovered(true)}

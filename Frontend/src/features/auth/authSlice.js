@@ -1,5 +1,6 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { loginUser, signupUser } from "./authThunks";
+import { updateProfile } from "../../api/user/userThunks";
 
 const savedToken = localStorage.getItem("zeescents_token");
 const savedUser = localStorage.getItem("zeescents_user");
@@ -66,6 +67,13 @@ const authSlice = createSlice({
       .addCase(loginUser.rejected, (state, action) => {
         state.loading = false;
         state.error = action.payload?.message;
+      })
+      .addCase(updateProfile.fulfilled, (state, action) => {
+        const updatedUser = action.payload?.user || action.payload;
+        if (updatedUser) {
+          state.user = { ...state.user, ...updatedUser };
+          localStorage.setItem("zeescents_user", JSON.stringify(state.user));
+        }
       });
   },
 });

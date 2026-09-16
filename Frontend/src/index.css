@@ -6,6 +6,7 @@
   --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Poppins", ui-sans-serif, system-ui, sans-serif;
   --font-price: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --color-white: var(--zs-white, #FFFFFF);
 }
 
 html { font-family: "Poppins", ui-sans-serif, system-ui, sans-serif; }

@@ -6,6 +6,7 @@ import { Crown } from "lucide-react";
 
 const BestSeller = () => {
   const products = useSelector(state => state.products?.items) || [];
+  const sectionState = useSelector((state) => state.site.sections.find(s => s.id === "best-sellers"));
   const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
@@ -15,7 +16,18 @@ const BestSeller = () => {
     return () => window.removeEventListener("resize", check);
   }, []);
 
-  const visibleProducts = isMobile ? products.slice(0, 3) : products;
+  let visibleProducts = [];
+  const slugs = sectionState?.content?.product_slugs;
+  if (slugs && typeof slugs === 'string') {
+    const slugArray = slugs.split(",").map(s => s.trim()).filter(Boolean);
+    visibleProducts = slugArray.map(slug => products.find(p => p.slug === slug)).filter(Boolean);
+  } else {
+    visibleProducts = products.slice(0, 3);
+  }
+
+  if (isMobile) {
+    visibleProducts = visibleProducts.slice(0, 3);
+  }
 
   return (
     <section className="bg-[#f8f8f8] px-4 sm:px-6 md:px-10 lg:px-16 xl:px-20 py-12 sm:py-16 md:py-20">
@@ -28,8 +40,8 @@ const BestSeller = () => {
               Our signature <br /> best-selling scents
             </>
           }
-          ctaLabel="See all collections"
-          ctaLink="/collections"
+          ctaLabel="Shop Now"
+          ctaLink="/shops"
         />
 
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">

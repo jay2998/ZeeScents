@@ -6,20 +6,7 @@ import { useState } from "react";
 import { FacebookIcon, GithubIcon, GoogleIcon } from "../Icons/SocialIcons";
 import { SocialButton } from "./SignUp";
 import { useNavigate } from "react-router-dom";
-import { demoLogin } from "../../features/auth/authSlice";
-
-const DEMO_ACCOUNTS = {
-  "admin@zeescents.test": {
-    firstName: "ZeeScents Admin",
-    email: "admin@zeescents.test",
-    role: "ADMIN",
-  },
-  "customer@zeescents.test": {
-    firstName: "Demo Customer",
-    email: "customer@zeescents.test",
-    role: "CUSTOMER",
-  },
-};
+import { loginUser } from "../../features/auth/authThunks";
 
 const Login = () => {
   const dispatch = useDispatch();
@@ -44,14 +31,14 @@ const Login = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    const user = DEMO_ACCOUNTS[formData.email.trim().toLowerCase()];
-    if (!user || formData.password !== "demo12345") {
-      setError("Use one of the demo accounts shown below with password demo12345.");
+    setError("");
+    const result = await dispatch(loginUser(formData));
+    if (loginUser.rejected.match(result)) {
+      setError(result.payload?.message || "Unable to sign in.");
       return;
     }
-    dispatch(demoLogin(user));
     dispatch(closeAuth());
-    navigate(user.role === "ADMIN" ? "/adminDashboard" : "/dashboard");
+    navigate(result.payload.user?.role?.toLowerCase() === "admin" ? "/adminDashboard" : "/dashboard");
   }
   return (
     <>
@@ -114,13 +101,6 @@ const Login = () => {
         </button>
         {error && <p className="text-xs font-medium text-red-600">{error}</p>}
       </form>
-
-      <div className="mt-4 rounded-xl bg-amber-50 p-3 text-xs leading-relaxed text-amber-900">
-        <p className="font-semibold">Demo access</p>
-        <p>Admin: admin@zeescents.test</p>
-        <p>Customer: customer@zeescents.test</p>
-        <p>Password: demo12345</p>
-      </div>
 
       <div className="my-6 flex items-center gap-3">
         <div className="h-px flex-1 bg-gray-200" />

@@ -3,27 +3,34 @@ import cors from "cors";
 import { config } from "./config/env.js";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
-import authRoutes from "./modules/auth.routes.js";
-import productRoutes from "./modules/product.routes.js";
-import categoryRoutes from "./modules/category.routes.js";
-import cartRoutes from "./modules/cart.routes.js";
-import orderRoutes from "./modules/order.routes.js";
-import paymentRoutes from "./modules/payment.routes.js";
-import deliveryRoutes from "./modules/delivery.routes.js";
-import customerRoutes from "./modules/customer.routes.js";
-import reviewRoutes from "./modules/review.routes.js";
-import promoRoutes from "./modules/promo.routes.js";
+import { errorHandler, notFoundHandler } from "./middleware/error.js";
+
+// Route imports — every module now follows routes -> controller -> service
+import authRoutes from "./modules/auth/auth.routes.js";
+import productRoutes from "./modules/products/product.routes.js";
+import categoryRoutes from "./modules/categories/category.routes.js";
+import cartRoutes from "./modules/cart/cart.routes.js";
+import wishlistRoutes from "./modules/wishlist/wishlist.routes.js";
+import userRoutes from "./modules/users/user.routes.js";
+import customerRoutes from "./modules/users/customer.routes.js";
+import orderRoutes from "./modules/orders/order.routes.js";
+import paymentRoutes from "./modules/payments/payment.routes.js";
+import deliveryRoutes from "./modules/delivery/delivery.routes.js";
+import reviewRoutes from "./modules/reviews/review.routes.js";
+import promoRoutes from "./modules/promotions/promotion.routes.js";
+import adminRoutes from "./modules/admin/admin.routes.js";
+import cmsRoutes from "./modules/cms/cms.routes.js";
 
 const app = express();
 
-app.use(helmet());
+app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors({ origin: config.frontendUrl, credentials: true }));
 app.use(express.json());
 app.use("/uploads", express.static("uploads"));
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 200
+  max: 200,
 });
 app.use("/api/", limiter);
 
@@ -32,29 +39,24 @@ app.get("/api/health", (req, res) => res.json({ success: true, message: "ZeeScen
 
 // Routes
 app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoutes);
+app.use("/api/admin", adminRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/cart", cartRoutes);
+app.use("/api/wishlist", wishlistRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/delivery", deliveryRoutes);
 app.use("/api/customers", customerRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/promotions", promoRoutes);
+app.use("/api/cms", cmsRoutes);
 
-// Keep API misses consistent with other JSON responses instead of returning
-// Express's HTML 404 page.
-app.use("/api", (req, res) => {
-  res.status(404).json({ success: false, message: "API route not found" });
-});
+// Catch-all 404 for unknown API routes
+app.use("/api", notFoundHandler);
 
-// Error handler
-app.use((err, req, res, next) => {
-  console.error(err);
-  res.status(err.status || 500).json({
-    success: false,
-    message: err.message || "Internal Server Error"
-  });
-});
+// Global error handler
+app.use(errorHandler);
 
 export default app;
