@@ -4,16 +4,12 @@ import SectionHeader from "../SectionHeader";
 
 const CollectionStory = () => {
   return (
-    <section className="bg-[#f8f8f8] py-8 sm:py-10 md:py-12 lg:py-16 xl:py-20">
-      <div className="flex w-full flex-col gap-6 sm:gap-8 md:gap-10">
+    <section className="page-section bg-[#f8f8f8]">
+      <div className="page-inner flex flex-col gap-6 sm:gap-8 md:gap-10">
         <SectionHeader
           badge="Our Story"
           icon={<Layers size={13} />}
-          heading={
-            <>
-              Behind every scent, <br className="hidden sm:block" /> a purpose
-            </>
-          }
+          heading="Behind every scent, a purpose"
           ctaLabel="Learn more"
           ctaLink="/about"
         />

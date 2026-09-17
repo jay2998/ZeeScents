@@ -1,20 +1,56 @@
 import { Link, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { CheckCircle2, PackageCheck, Truck, ClipboardList } from "lucide-react";
+import { CheckCircle2, PackageCheck, Truck, ClipboardList, XCircle } from "lucide-react";
 import { formatPrice } from "../utils/price";
+import { OrderTimeline } from "../components/OrderTimeline";
+import PageHeader from "../components/layout/PageHeader";
 
-const STAGES = [
-  { key: "Processing", label: "Order Placed", icon: ClipboardList },
-  { key: "Packed", label: "Packed", icon: PackageCheck },
-  { key: "Shipped", label: "Shipped", icon: Truck },
-  { key: "Delivered", label: "Delivered", icon: CheckCircle2 },
+// Matches the backend's real order status enum (see 002_orders_payments.sql:
+// pending | processing | shipped | delivered | cancelled). The old version
+// of this page used invented keys ("Packed" was never a real status) that
+// never actually matched what the backend sends, so the tracker silently
+// never advanced past step one — this list is the source of truth for both
+// the compact stage strip and the detailed timeline below.
+const STATUS_FLOW = [
+  {
+    key: "pending",
+    label: "Order Placed",
+    icon: ClipboardList,
+    description: "We've received your order and it's being reviewed.",
+  },
+  {
+    key: "processing",
+    label: "Processing",
+    icon: PackageCheck,
+    description: "Your items are being prepared and packed for shipment.",
+  },
+  {
+    key: "shipped",
+    label: "Shipped",
+    icon: Truck,
+    description: "Your order has left our facility and is on its way.",
+  },
+  {
+    key: "delivered",
+    label: "Delivered",
+    icon: CheckCircle2,
+    description: "Your order has been delivered. Enjoy!",
+  },
 ];
 
 const OrderDetail = () => {
   const { orderId } = useParams();
-  const order = useSelector((state) =>
-    (state.orders?.orders || []).find((o) => o.id === orderId),
-  );
+  const order = useSelector((state) => {
+    const fromList = (state.orders?.orders || []).find((o) => String(o.id) === String(orderId));
+    if (fromList) return fromList;
+    // Guests (and anyone tracking an order right after checkout, before the
+    // authenticated order list has loaded) only have it in `lastOrder` —
+    // without this fallback the "Track this order" link on the confirmation
+    // page landed here to a permanent "We couldn't find that order".
+    const { lastOrder } = state.orders || {};
+    if (lastOrder && String(lastOrder.id) === String(orderId)) return lastOrder;
+    return null;
+  });
 
   if (!order) {
     return (
@@ -27,58 +63,112 @@ const OrderDetail = () => {
     );
   }
 
-  // Mock: all fresh orders sit at "Processing" until a real backend updates status.
-  const currentStageIndex = STAGES.findIndex((s) => s.key === order.status) === -1
-    ? 0
-    : STAGES.findIndex((s) => s.key === order.status);
+  const normalizedStatus = String(order.status || "pending").toLowerCase();
+  const isCancelled = normalizedStatus === "cancelled";
+  const currentStageIndex = Math.max(
+    0,
+    STATUS_FLOW.findIndex((s) => s.key === normalizedStatus),
+  );
+
+  const eta = new Date(order.date);
+  eta.setDate(eta.getDate() + (order.shippingMethod === "express" ? 3 : 6));
+
+  // Build the detailed vertical timeline. We only attach a real timestamp to
+  // "Order Placed" (the one date we actually have) and to "Delivered" when
+  // it hasn't happened yet (shown as an estimate) — every other step's exact
+  // time isn't tracked by the backend, so we don't invent one.
+  const timelineItems = STATUS_FLOW.map((stage, i) => {
+    let status = "pending";
+    if (!isCancelled) {
+      if (i < currentStageIndex) status = "completed";
+      else if (i === currentStageIndex) status = "active";
+    }
+    return {
+      id: stage.key,
+      title: stage.label,
+      description: stage.description,
+      status,
+      timestamp:
+        stage.key === "pending"
+          ? order.date
+          : stage.key === "delivered" && status !== "completed"
+            ? eta
+            : null,
+    };
+  });
+
+  if (isCancelled) {
+    timelineItems.splice(1, timelineItems.length - 1, {
+      id: "cancelled",
+      title: "Order Cancelled",
+      description: "This order was cancelled. Contact support if you have any questions.",
+      status: "error",
+      timestamp: order.date,
+    });
+  }
 
   return (
-    <section className="min-h-screen bg-white px-4 py-16 sm:px-8 md:px-12 lg:px-20 xl:px-28">
-      <div className="mx-auto max-w-3xl">
+    <section className="page-section min-h-screen bg-white">
+      <div className="page-inner">
         <Link to="/orders" className="text-sm text-black/50 underline hover:text-black">
           ← Back to orders
         </Link>
 
-        <div className="mt-4 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="font-mono text-xl font-semibold text-black">{order.id}</h1>
-          <p className="text-sm text-black/50">
-            Placed{" "}
-            {new Date(order.date).toLocaleDateString(undefined, {
+        <div className="mt-6">
+          <PageHeader
+            eyebrow="Order"
+            title={`Order ${order.id}`}
+            subtitle={`Placed ${new Date(order.date).toLocaleDateString(undefined, {
               month: "long",
               day: "numeric",
               year: "numeric",
-            })}
-          </p>
+            })}`}
+          />
         </div>
 
-        {/* Tracking timeline */}
-        <div className="my-10 flex items-center justify-between">
-          {STAGES.map((stage, i) => {
-            const Icon = stage.icon;
-            const reached = i <= currentStageIndex;
-            return (
-              <div key={stage.key} className="flex flex-1 flex-col items-center gap-2 text-center">
-                <div className="flex w-full items-center">
-                  {i > 0 && (
-                    <div className={`h-px flex-1 ${reached ? "bg-black" : "bg-black/10"}`} />
-                  )}
-                  <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                      reached ? "bg-black text-white" : "bg-black/5 text-black/30"
-                    }`}
-                  >
-                    <Icon size={16} />
+        {isCancelled ? (
+          <div className="my-10 flex items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4">
+            <XCircle size={20} className="shrink-0 text-red-500" />
+            <p className="text-sm font-medium text-red-700">This order was cancelled.</p>
+          </div>
+        ) : (
+          /* Compact at-a-glance stage strip */
+          <div className="my-10 flex items-center justify-between">
+            {STATUS_FLOW.map((stage, i) => {
+              const Icon = stage.icon;
+              const reached = i <= currentStageIndex;
+              return (
+                <div key={stage.key} className="flex flex-1 flex-col items-center gap-2 text-center">
+                  <div className="flex w-full items-center">
+                    {i > 0 && (
+                      <div className={`h-px flex-1 ${reached ? "bg-black" : "bg-black/10"}`} />
+                    )}
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                        reached ? "bg-black text-white" : "bg-black/5 text-black/30"
+                      }`}
+                    >
+                      <Icon size={16} />
+                    </div>
+                    {i < STATUS_FLOW.length - 1 && (
+                      <div className={`h-px flex-1 ${i < currentStageIndex ? "bg-black" : "bg-black/10"}`} />
+                    )}
                   </div>
-                  {i < STAGES.length - 1 && (
-                    <div className={`h-px flex-1 ${i < currentStageIndex ? "bg-black" : "bg-black/10"}`} />
-                  )}
+                  <span className={`text-[11px] font-medium ${reached ? "text-black" : "text-black/35"}`}>
+                    {stage.label}
+                  </span>
                 </div>
-                <span className={`text-[11px] font-medium ${reached ? "text-black" : "text-black/35"}`}>
-                  {stage.label}
-                </span>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+        )}
+
+        {/* Detailed tracking timeline */}
+        <div className="mb-10 rounded-2xl border border-black/6 bg-white p-6">
+          <p className="mb-6 text-xs font-semibold uppercase tracking-[0.15em] text-black/40">
+            Order Timeline
+          </p>
+          <OrderTimeline items={timelineItems} />
         </div>
 
         <div className="rounded-2xl bg-[#f8f8f8] p-6">

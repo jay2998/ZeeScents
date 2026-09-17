@@ -1,7 +1,7 @@
 // import { useState } from "react";
 
 import { useDispatch, useSelector } from "react-redux";
-import { openSignUp, closeAuth } from "../../store/slice/Uislice";
+import { openSignUp, closeAuth, openForgotPassword } from "../../store/slice/Uislice";
 import { useState } from "react";
 import { FacebookIcon, GithubIcon, GoogleIcon } from "../Icons/SocialIcons";
 import { SocialButton } from "./SignUp";
@@ -77,6 +77,7 @@ const Login = () => {
             </label>
             <button
               type="button"
+              onClick={() => dispatch(openForgotPassword())}
               className="text-xs font-medium text-gray-500 hover:text-gray-900"
             >
               Forgot password?

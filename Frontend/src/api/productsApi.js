@@ -1,7 +1,7 @@
 import apiClient from "./apiClient";
 
-export const fetchProductsRequest = async () => {
-  const response = await apiClient.get("/products");
+export const fetchProductsRequest = async (params = {}) => {
+  const response = await apiClient.get("/products", { params });
   return response.data;
 };
 

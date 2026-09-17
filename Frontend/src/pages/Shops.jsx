@@ -1,21 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import HeroSection from "../components/sections/HeroSection";
 import SampleProduct from "../components/SampleProduct";
 import { Leaf, RotateCcw, ShieldCheck, Truck } from "lucide-react";
 import { getCmsSection } from "../utils/cms";
+import { resolveImg } from "../utils/resolveImg";
+import apiClient from "../api/apiClient";
 
-const CATEGORIES = ["All Products", "Woody & Oud", "Fresh & Citrus", "Floral", "Amber & Vanilla"];
-const fallbackHeroImage = "https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=2200&q=90";
-const resolveImg = (url) => {
-  if (!url) return null;
-  if (url.startsWith("http")) return url;
-  if (url.startsWith("/uploads")) return `http://localhost:5000${url}`;
-  return url;
-};
+const ALL_PRODUCTS_LABEL = "All Products";
 
 const TRUST = [
-  { icon: <Truck size={22} strokeWidth={1.5} />, title: "Free Shipping", desc: "On all orders over $150" },
+  { icon: <Truck size={22} strokeWidth={1.5} />, title: "Free Shipping", desc: "On orders over 5,000 PKR" },
   { icon: <RotateCcw size={22} strokeWidth={1.5} />, title: "Easy Returns", desc: "30-day hassle-free returns" },
   { icon: <Leaf size={22} strokeWidth={1.5} />, title: "Sustainably Made", desc: "Authentic, carefully sourced ingredients" },
   { icon: <ShieldCheck size={22} strokeWidth={1.5} />, title: "Secure Checkout", desc: "SSL encrypted payments" },
@@ -25,18 +20,34 @@ const Shops = () => {
   const ALL_PRODUCTS = useSelector((state) => state.products?.items) || [];
   const loading = useSelector((state) => state.products.loading);
   const pages = useSelector((state) => state.site.pages);
-  const [active, setActive] = useState("All Products");
+  const [active, setActive] = useState(ALL_PRODUCTS_LABEL);
   const [query, setQuery] = useState("");
+
+  // Category chips are pulled live from the real category catalog (the same
+  // one managed in admin -> Categories) instead of a hardcoded, easily
+  // stale list — so a category only shows here if it actually exists.
+  const [categories, setCategories] = useState([]);
+  useEffect(() => {
+    let cancelled = false;
+    apiClient.get("/categories").then((res) => {
+      if (cancelled) return;
+      const names = (res.data?.data || []).map((c) => c.name).filter(Boolean);
+      setCategories(names);
+    }).catch(() => {
+      // Filter bar just falls back to "All Products" if this fails.
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   // Content editable from the admin Website Editor -> Shop / Catalog page
   const header = getCmsSection(pages, "shop", "header") || {};
   const promos = getCmsSection(pages, "shop", "promos") || {};
-  const heroImage = resolveImg(header.image) || fallbackHeroImage;
+  const heroImage = resolveImg(header.image);
 
   const filtered = ALL_PRODUCTS.filter((product) => {
     const categoryName = product.category_name || product.category || "";
     const productName = product.name || product.title || "";
-    const matchesCategory = active === "All Products" || categoryName === active;
+    const matchesCategory = active === ALL_PRODUCTS_LABEL || categoryName === active;
     const matchesQuery = productName.toLowerCase().includes(query.toLowerCase());
     return matchesCategory && matchesQuery;
   });
@@ -44,14 +55,14 @@ const Shops = () => {
   return (
     <div>
       <HeroSection
-        mode="shop"
-        image={heroImage}
-        badge={{ label: "Shop", text: "Curated for you" }}
-        heading={header.title || "Find your signature scent"}
-        subtext={header.subtitle || "Browse our latest fragrances and timeless favourites"}
-        primaryLabel="New Arrivals"
-        secondaryLabel="Best Sellers"
-      />
+  mode="shop"
+  image={heroImage}
+  imagePosition="center center"
+  mobileImagePosition="90% 20%"
+  badge={{ label: header.badgeLabel || "Shop", text: header.badgeText || "Curated for you" }}
+  heading={header.title || "Find your signature scent"}
+  subtext={header.subtitle || "Browse our latest fragrances and timeless favourites"}
+/>
 
       {promos.banner_text && (
         <div className="bg-black px-4 py-2.5 text-center text-xs font-medium tracking-wide text-white sm:text-sm">
@@ -59,8 +70,8 @@ const Shops = () => {
         </div>
       )}
 
-      <section className="bg-white px-4 py-14 sm:px-8 md:px-12 lg:px-20 xl:px-28">
-        <div className="mx-auto max-w-6xl flex flex-col gap-10">
+      <section className="page-section bg-white">
+        <div className="page-inner flex flex-col gap-10">
 
           {/* Search + Filters */}
           <div className="flex flex-col gap-4">
@@ -72,7 +83,7 @@ const Shops = () => {
               className="w-full max-w-md rounded-full border border-black/10 px-5 py-3 text-sm text-black outline-none focus:border-black/30"
             />
             <div className="flex flex-wrap gap-2">
-              {CATEGORIES.map((cat) => (
+              {[ALL_PRODUCTS_LABEL, ...categories].map((cat) => (
                 <button
                   key={cat}
                   onClick={() => setActive(cat)}

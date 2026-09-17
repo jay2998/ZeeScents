@@ -7,7 +7,8 @@ import { removeFromWishlist } from "../features/wishlist/wishlistSlice";
 import { fetchWishlist, removeFromWishlistThunk } from "../features/wishlist/wishlistThunks";
 import { addToCartThunk as addToCart } from "../features/cart/cartThunks";
 import { openCart, openLogin } from "../store/slice/Uislice";
-import { parsePrice, formatPrice } from "../utils/price";
+import PageHeader from "../components/layout/PageHeader";
+import SampleProduct from "../components/SampleProduct";
 
 const Wishlist = () => {
   const dispatch = useDispatch();
@@ -46,11 +47,13 @@ const Wishlist = () => {
   };
 
   return (
-    <section className="min-h-screen bg-white px-4 py-16 sm:px-8 md:px-12 lg:px-20 xl:px-28">
-      <div className="mx-auto max-w-6xl">
-        <h1 className="mb-8 text-[clamp(1.75rem,3vw,2.5rem)] font-semibold tracking-tight text-black">
-          Your Wishlist
-        </h1>
+    <section className="page-section min-h-screen bg-white">
+      <div className="page-inner">
+        <PageHeader
+          eyebrow="Saved"
+          title="Your Wishlist"
+          subtitle="Pieces you're keeping close — move them to your bag whenever you're ready."
+        />
 
         {wishlistProducts.length === 0 ? (
           <div className="flex flex-col items-center gap-4 rounded-2xl bg-[#f8f8f8] py-20 text-center">
@@ -61,33 +64,25 @@ const Wishlist = () => {
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {wishlistProducts.map((product) => (
               <div key={product.slug} className="flex flex-col gap-3">
-                <Link to={`/shop/${product.slug}`} className="relative block aspect-4/5 overflow-hidden rounded-2xl bg-[#ededed]">
-                  <img src={product.image_url} alt={product.name} className="h-full w-full object-cover" />
-                </Link>
-                <div className="flex items-start justify-between gap-3 px-1">
-                  <div className="min-w-0 flex-1">
-                    <Link to={`/shop/${product.slug}`} className="truncate text-[15px] font-semibold text-black hover:underline">
-                      {product.name}
-                    </Link>
-                    <p className="mt-1 font-price text-sm font-bold text-black">{formatPrice(parsePrice(product.price))}</p>
-                  </div>
+                <SampleProduct {...product} />
+                <div className="flex items-center gap-2 px-1">
+                  <button
+                    onClick={() => handleMoveToBag(product)}
+                    className="flex-1 rounded-full bg-black py-3 text-[13px] font-medium text-white transition hover:bg-black/90"
+                  >
+                    Move to Bag
+                  </button>
                   <button
                     aria-label="Remove from wishlist"
                     onClick={() => handleRemove(product)}
-                    className="text-black/40 transition hover:text-black"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-black/10 text-black/40 transition hover:text-black"
                   >
                     <Trash2 size={17} />
                   </button>
                 </div>
-                <button
-                  onClick={() => handleMoveToBag(product)}
-                  className="mt-1 rounded-full bg-black py-2.5 text-sm font-medium text-white transition hover:bg-black/90"
-                >
-                  Move to Bag
-                </button>
               </div>
             ))}
           </div>

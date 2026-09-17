@@ -4,6 +4,7 @@ const SectionHeader = ({
   badge,
   icon,
   heading,
+  subtext,
   ctaLabel,
   ctaLink,
   ctaOnClick,
@@ -24,9 +25,15 @@ const SectionHeader = ({
           </span>
         )}
 
-        <h2 className="font-display text-[clamp(2rem,4vw,3.75rem)] font-semibold leading-[1.05] tracking-tight text-black">
+        <h2 className="font-display text-[clamp(2rem,4vw,3.75rem)] font-medium leading-[1.08] tracking-tight text-black text-pretty">
           {heading}
         </h2>
+
+        {subtext && (
+          <p className="text-sm sm:text-base text-black/50 leading-relaxed">
+            {subtext}
+          </p>
+        )}
       </div>
 
       {ctaLabel &&

@@ -3,7 +3,6 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import About from "./pages/About";
 import Home from "./pages/Home";
 import Shops from "./pages/Shops";
-import Collection from "./pages/Collection";
 import MainLayout from "./components/layout/MainLayout";
 import Contact from "./pages/Contact";
 import ScrollToTop from "./components/ScrollToTop";
@@ -20,6 +19,10 @@ import OrderDetail from "./pages/OrderDetail";
 import Wishlist from "./pages/Wishlist";
 import FAQ from "./pages/FAQ";
 import ShippingReturns from "./pages/ShippingReturns";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
+import TermsOfService from "./pages/TermsOfService";
+import CookieSettings from "./pages/CookieSettings";
+import ResetPassword from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
 
 import { useEffect } from "react";
@@ -55,7 +58,6 @@ const App = () => {
           <Route path="/about" element={<About />} />
           <Route path="/shops" element={<Shops />} />
           <Route path="/shop/:slug" element={<ProductDetails/>} />
-          <Route path="/collections" element={<Collection />} />
           <Route path='/contact' element={<Contact/>} />
           <Route path="/cart" element={<CartPage/>} />
           <Route path="/checkout" element={<Checkout/>} />
@@ -63,6 +65,9 @@ const App = () => {
           <Route path="/wishlist" element={<Wishlist/>} />
           <Route path="/faq" element={<FAQ/>} />
           <Route path="/shipping-returns" element={<ShippingReturns/>} />
+          <Route path="/privacy-policy" element={<PrivacyPolicy/>} />
+          <Route path="/terms-of-service" element={<TermsOfService/>} />
+          <Route path="/cookie-settings" element={<CookieSettings/>} />
 
           <Route path="/orders" element={
               <ProtectedRoute>
@@ -81,6 +86,8 @@ const App = () => {
               <Dashboard/>
             </ProtectedRoute>
         }/>
+
+        <Route path="/reset-password" element={<ResetPassword/>} />
 
         <Route path="/adminDashboard" element={<AdminRoute><AdminLayout /></AdminRoute>}>
           {adminRouteChildren.map((route) => (

@@ -17,6 +17,9 @@ const uiSlice = createSlice({
     openSignUp: (state) => {
       state.authModal = "signUp";
     },
+    openForgotPassword: (state) => {
+      state.authModal = "forgotPassword";
+    },
     closeAuth: (state) => {
       state.authModal = null;
     },
@@ -44,6 +47,7 @@ const uiSlice = createSlice({
 export const {
   openLogin,
   openSignUp,
+  openForgotPassword,
   closeAuth,
   openCart,
   closeCart,

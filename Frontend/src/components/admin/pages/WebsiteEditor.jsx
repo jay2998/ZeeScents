@@ -5,6 +5,7 @@ import { FormField } from "../components/ui/FormField";
 import { Save, Image as ImageIcon, LayoutTemplate, Layers, CheckCircle2, GripVertical, UploadCloud, Loader2, Search, X, Package } from "lucide-react";
 import { getCmsPages, updateCmsSection, reorderCmsSections, uploadCmsImage, getProducts } from "../api/adminService";
 import { useToast } from "../components/ui/Toast";
+import { resolveImg } from "../../../utils/resolveImg";
 
 // Fields that get a purpose-built control instead of a generic text input.
 const ALIGN_OPTIONS = [
@@ -19,8 +20,9 @@ const IMAGE_POSITION_OPTIONS = [
   { value: "left center", label: "Left" },
   { value: "right center", label: "Right" },
 ];
-const IMAGE_KEYS = new Set(["image", "image_url", "background_image", "banner_image"]);
-const LONG_TEXT_KEYS = new Set(["content", "description", "text", "subtext", "subtitle", "banner_text"]);
+const IMAGE_KEYS = new Set(["image", "image_url", "background_image", "banner_image", "logo_image"]);
+const VIDEO_KEYS = new Set(["video_url", "video", "background_video"]);
+const LONG_TEXT_KEYS = new Set(["content", "description", "text", "subtext", "subtitle", "banner_text", "tagline", "heading"]);
 const ALIGN_KEYS = new Set(["textAlign", "align", "alignment"]);
 const POSITION_KEYS = new Set(["imagePosition", "backgroundPosition"]);
 const RANGE_KEYS = new Set(["overlay"]);
@@ -30,12 +32,33 @@ const PRODUCT_SLUGS_KEYS = new Set(["product_slugs"]);
 // Repeatable object-array fields — Collections' `cards`, Fragrance Guide's
 // `cards`, and Reviews' `reviews` all live here. Sub-field type is inferred
 // per item the same way top-level fields are (name-based heuristics below).
-const LIST_KEYS = new Set(["cards", "reviews"]);
+const LIST_KEYS = new Set(["cards", "reviews", "faqs", "socials"]);
 
 // Seed skeletons so the field appears (with the site's current live content
 // as a starting point) even before anything has been saved for a section.
 const SECTION_LIST_SEEDS = {
+  "new-arrivals": {
+    badge: "New Arrivals",
+    heading: "New scents in our latest drop",
+    subtext: "",
+    ctaLabel: "Shop Now",
+    ctaLink: "/shops",
+    product_slugs: "",
+  },
+  "best-sellers": {
+    badge: "Best Seller",
+    heading: "Our signature best-selling scents",
+    subtext: "",
+    ctaLabel: "Shop Now",
+    ctaLink: "/shops",
+    product_slugs: "",
+  },
   collections: {
+    badge: "Our Collections",
+    heading: "Fragrance collections made to be remembered",
+    subtext: "",
+    ctaLabel: "Shop all items",
+    ctaLink: "/shops",
     cards: [
       { images: "https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=1000&q=85", wearType: "Woody & Oud", wearBadge: "New", title1: "Deep, warm", title2: "oud collection", priceFrom: "$45.00", priceTo: "$79.00", reverse: false },
       { images: "https://images.unsplash.com/photo-1585386959984-a41552231693?auto=format&fit=crop&w=1000&q=85", wearType: "Floral", wearBadge: "New", title1: "Radiant floral", title2: "compositions", priceFrom: "$35.00", priceTo: "$150.00", reverse: true },
@@ -43,6 +66,9 @@ const SECTION_LIST_SEEDS = {
     ],
   },
   "fragrance-guide": {
+    badge: "What defines our scents",
+    heading: "Where scent meets memory",
+    subtext: "Thoughtful fragrance design blending memorable notes, balance and versatility for every kind of moment.",
     cards: [
       { id: 1, title: "Everyday Freshness", description: "Light, clean fragrances designed to feel effortless from morning through evening.", style01: "https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=1000&q=85", style02: "https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=1000&q=85" },
       { id: 2, title: "Modern Compositions", description: "Contemporary notes balance brightness, depth and warmth for an expressive signature.", style01: "https://images.unsplash.com/photo-1615634260167-c8cdede054de?auto=format&fit=crop&w=1000&q=85", style02: "https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto=format&fit=crop&w=1000&q=85" },
@@ -52,11 +78,7 @@ const SECTION_LIST_SEEDS = {
       { id: 6, title: "Clean Aesthetic", description: "Refined fragrances that feel close to the skin and become unmistakably yours.", style01: "https://images.unsplash.com/photo-1619994403073-2cec844b8e63?auto=format&fit=crop&w=1000&q=85", style02: "https://images.unsplash.com/photo-1547887538-e3a2f32cb1cc?auto=format&fit=crop&w=1000&q=85" },
     ],
   },
-  reviews: {
-    reviews: [
-      { name: "James Carter", role: "Creative Director", avatar: "", text: "The premium quality is truly unmatched. The fabrics feel incredibly premium and soft.", rating: 4.9, reviewCount: 1 },
-    ],
-  },
+  reviews: {},
   "brand-film": {
     heading: "A fragrance for every memory",
     subtext: "We create expressive, long-lasting scents from nuanced notes and treasured ingredients—made to become part of your signature.",
@@ -66,13 +88,89 @@ const SECTION_LIST_SEEDS = {
     secondaryLink: "/contact",
     video_url: "",
   },
-};
-
-const resolveImg = (url) => {
-  if (!url) return "";
-  if (url.startsWith("http")) return url;
-  if (url.startsWith("/uploads")) return `http://localhost:5000${url}`;
-  return url;
+  intro: {
+    badge: "About ZeeScents",
+    heading: "More than perfume — a commitment to memorable compositions, thoughtful ingredients and your personal scent journey.",
+  },
+  story: {
+    badgeLabel: "About Us",
+    badgeText: "Crafting Experiences",
+    title: "Crafting Fine Fragrance",
+    content: "We believe a great scent is built with thoughtful composition, quality ingredients, and attention to every detail.",
+    image: "",
+  },
+  form_text: {
+    badgeLabel: "Hello",
+    badgeText: "We'd love to hear from you",
+    title: "Let's start a conversation",
+    subtitle: "Have a question, collaboration idea, or just want to say hi? Our team is here to help.",
+    primaryLabel: "Send a Message",
+    secondaryLabel: "Visit Our Store",
+    image : " "
+  },
+  info: {
+    email: "hello@zeescents.com",
+    emailSub: "We reply within 24 hours",
+    phone: "+92 300 000 0000",
+    phoneSub: "Mon–Fri, 9am to 6pm",
+    address: "Lahore, Pakistan",
+    addressSub: "By appointment only",
+  },
+  header: {
+    badgeLabel: "Shop",
+    badgeText: "Curated for you",
+    title: "Find your signature scent",
+    subtitle: "Browse our latest fragrances and timeless favourites",
+    image: "",
+  },
+  promos: {
+    banner_text: "",
+  },
+  stats: {
+    cards: [
+      { id: 1, image: "https://framerusercontent.com/images/pEBq80I4IeHuPWY6F4zlaCYPo.png?width=600&height=600", stat: "10M+", label: "Pieces worn daily" },
+      { id: 2, image: "https://framerusercontent.com/images/gXeXEdJCGwcyaYKiWNSbF2Wf5Yg.jpeg?width=405&height=720", stat: "98%", label: "Customer Satisfaction" },
+      { id: 3, image: "https://framerusercontent.com/images/nvGX8w2EmNhLJbIVjLMsGKTV4I.jpeg?width=640&height=640", stat: "300+", label: "Essential Styles" },
+      { id: 4, image: "https://framerusercontent.com/images/k4gwIeU3rPPXIyxSMgWszrewfy8.png?width=600&height=452", stat: "500K+", label: "Community worldwide" },
+    ],
+  },
+  partners: {
+    trustText: "Trusted by 1k+ customers",
+    rating: "4.9/5",
+    ratingColor: "#ff6a00",
+    avatars: "https://framerusercontent.com/images/xjBP37MgaLIT2MdXe0Kl896XmbM.png?width=80&height=80, https://framerusercontent.com/images/V6kvRnK4tvwVKtnM3SDW7g4T9I.png?width=80&height=80, https://framerusercontent.com/images/8Y1Vd6ysDPyE3ONSfgw125SCPw.png?width=80&height=80, https://framerusercontent.com/images/qL5xOqMFC6yF35qSRHaAWJGZQKU.png?width=80&height=80, https://framerusercontent.com/images/G8RDO1PQndTWIrwwR6NkSGjho.png?width=80&height=80",
+  },
+  brand: {
+    tagline: "Minimal luxury for those who dress with intention. Curated drops, timeless pieces.",
+    logo_image: "",
+  },
+  newsletter: {
+    title: "Stay in the loop",
+    subtitle: "Get first access to new drops, exclusive offers and stories from the studio.",
+    placeholder: "your@email.com",
+    buttonLabel: "Subscribe",
+  },
+  socials: {
+    socials: [
+      { platform: "Instagram", url: "https://instagram.com/zeescents" },
+      { platform: "Twitter", url: "https://twitter.com/zeescents" },
+      { platform: "Facebook", url: "https://facebook.com/zeescents" },
+      { platform: "YouTube", url: "https://youtube.com/@zeescents" },
+    ],
+  },
+  copyright: {
+    text: "© 2026 ZeeScents. All rights reserved.",
+  },
+  faqs: {
+    faqs: [
+      { id: 1, question: "How long does shipping take?", answer: "Standard shipping takes 5–7 business days. Express shipping (2–3 days) is available at checkout." },
+      { id: 2, question: "What is your return policy?", answer: "We offer a 30-day hassle-free return policy. Items must be unworn and in original packaging." },
+      { id: 3, question: "Do you ship internationally?", answer: "Yes, we ship to over 40 countries. International delivery takes 10–14 business days." },
+      { id: 4, question: "How do I choose a fragrance?", answer: "Each product page lists its notes and fragrance family. Start with the family you usually enjoy, then sample on skin." },
+      { id: 5, question: "Can I modify or cancel my order?", answer: "Orders can be modified or cancelled within 12 hours of placement. Contact us immediately if needed." },
+      { id: 6, question: "How should I store my perfume?", answer: "Keep the bottle upright in a cool, dry place away from heat and direct sunlight." },
+    ],
+  },
 };
 
 export const WebsiteEditor = () => {
@@ -321,6 +419,61 @@ export const WebsiteEditor = () => {
                     picker, range slider, long text, or a plain text input as fallback). */}
                 {Object.keys(formData).map((key) => {
                   const label = <span className="capitalize">{key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2")}</span>;
+
+                  // Real video upload — drag/drop or click, with a URL fallback for
+                  // pasting an already-hosted video instead of uploading a new file.
+                  if (VIDEO_KEYS.has(key)) {
+                    const isUploading = uploadingKey === key;
+                    return (
+                      <div key={key} className="flex flex-col gap-1.5">
+                        <label className="text-sm font-medium text-zs-charcoal">{label}</label>
+                        <div
+                          onClick={() => !isUploading && fileInputRefs.current[key]?.click()}
+                          onDragOver={(e) => e.preventDefault()}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const file = e.dataTransfer.files?.[0];
+                            if (file) handleImageUpload(key, file);
+                          }}
+                          className="relative flex cursor-pointer flex-col items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-zs-beigeLine bg-zs-beige/30 p-4 text-zs-charcoal/45 transition-colors hover:border-zs-gold/50 hover:bg-zs-gold/5 hover:text-zs-gold"
+                        >
+                          {isUploading ? (
+                            <div className="flex h-40 w-full items-center justify-center">
+                              <Loader2 size={26} className="animate-spin text-zs-gold" />
+                            </div>
+                          ) : formData[key] ? (
+                            <div className="group relative w-full">
+                              <video src={resolveImg(formData[key])} className="h-40 w-full rounded-md object-cover" muted />
+                              <div className="absolute inset-0 flex items-center justify-center rounded-md bg-black/0 opacity-0 transition-opacity group-hover:bg-black/40 group-hover:opacity-100">
+                                <span className="flex items-center gap-1.5 text-xs font-medium text-white">
+                                  <UploadCloud size={14} /> Replace video
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-col items-center py-6">
+                              <UploadCloud size={30} className="mb-2" />
+                              <span className="text-sm">Click or drop a video to upload</span>
+                            </div>
+                          )}
+                          <input
+                            type="file"
+                            accept="video/mp4,video/webm,video/quicktime"
+                            ref={(el) => (fileInputRefs.current[key] = el)}
+                            className="hidden"
+                            onChange={(e) => handleImageUpload(key, e.target.files?.[0])}
+                          />
+                        </div>
+                        <input
+                          type="text"
+                          value={formData[key] || ""}
+                          onChange={(e) => handleFieldChange(key, e.target.value)}
+                          className="w-full rounded-md border border-zs-beigeLine px-3 py-1.5 text-xs text-zs-charcoal/70 outline-none focus:border-zs-gold"
+                          placeholder="Or paste a video URL directly"
+                        />
+                      </div>
+                    );
+                  }
 
                   // Real image upload — drag/drop or click, with a URL fallback for
                   // pasting an already-hosted image instead of uploading a new file.
@@ -627,7 +780,7 @@ const ProductThumb = ({ product }) => {
 // field renderer, just applied per-item inside the list.
 const isImageField = (name) => /image|avatar|logo|style0|style1|photo/i.test(name);
 const isMultiImageField = (name) => name === "images";
-const isLongTextField = (name) => /description|text|subtext|content/i.test(name);
+const isLongTextField = (name) => /description|text|subtext|content|answer/i.test(name);
 const isBooleanField = (val) => typeof val === "boolean";
 const HIDDEN_ITEM_KEYS = new Set(["id"]);
 

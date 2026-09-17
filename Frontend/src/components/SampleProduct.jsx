@@ -2,13 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { LuSparkles } from "react-icons/lu";
 import { Link } from "react-router-dom";
-
-const resolveImg = (url) => {
-  if (!url) return "";
-  if (url.startsWith("http")) return url;
-  if (url.startsWith("/uploads")) return `http://localhost:5000${url}`;
-  return url;
-};
+import { resolveImg } from "../utils/resolveImg";
 
 const SampleProduct = ({ img1, img2, image_url, name, title, price, discount, slug }) => {
   const displayImage = resolveImg(image_url) || img1;
@@ -66,12 +60,12 @@ const SampleProduct = ({ img1, img2, image_url, name, title, price, discount, sl
 
       <div className="flex items-start justify-between gap-4 px-1">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold text-black sm:text-base">
+          <p className="truncate text-[15px] font-medium text-black sm:text-base">
             {displayName}
           </p>
 
           <div className="mt-1 flex items-center gap-2">
-            <span className="font-price text-sm font-bold tabular-nums text-black sm:text-[15px]">
+            <span className="font-price text-sm font-medium tabular-nums text-black sm:text-[15px]">
               {displayPrice}
             </span>
             <span className="font-price text-sm tabular-nums text-black/30 line-through">

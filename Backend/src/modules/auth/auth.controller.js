@@ -58,4 +58,22 @@ export class AuthController {
       next(error);
     }
   }
+
+  static async forgotPassword(req, res, next) {
+    try {
+      const result = await AuthService.requestPasswordReset(req.body.email);
+      return res.json({ success: true, ...result });
+    } catch (error) {
+      res.status(error.status || 400).json({ success: false, message: error.message });
+    }
+  }
+
+  static async resetPassword(req, res, next) {
+    try {
+      const result = await AuthService.resetPassword(req.body.token, req.body.password);
+      return res.json({ success: true, ...result });
+    } catch (error) {
+      res.status(error.status || 400).json({ success: false, message: error.message });
+    }
+  }
 }

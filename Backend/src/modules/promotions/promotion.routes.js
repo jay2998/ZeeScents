@@ -6,7 +6,9 @@ const router = Router();
 
 router.post("/", requireAuth, requireAdmin, PromotionController.create);
 router.get("/", requireAuth, requireAdmin, PromotionController.list);
-router.post("/validate", requireAuth, PromotionController.validate);
+// Public — guest checkout needs to validate promo codes too, not just
+// logged-in customers, since the store supports guest checkout end-to-end.
+router.post("/validate", PromotionController.validate);
 router.patch("/:id", requireAuth, requireAdmin, PromotionController.update);
 router.delete("/:id", requireAuth, requireAdmin, PromotionController.remove);
 

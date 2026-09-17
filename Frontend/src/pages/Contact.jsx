@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { useSelector } from "react-redux";
 import HeroSection from "../components/sections/HeroSection";
-import hero01 from "../assets/contactHero.avif";
 import contactSide from "../assets/contactSide.avif";
 import { Mail, MapPin, Phone, Send } from "lucide-react";
 import { BsFacebook, BsInstagram, BsTwitter } from "react-icons/bs";
 import { getCmsSection } from "../utils/cms";
+import { resolveImg } from "../utils/resolveImg";
 
-const FAQS = [
+const DEFAULT_FAQS = [
   { q: "How long does shipping take?", a: "Standard shipping takes 5–7 business days. Express shipping (2–3 days) is available at checkout." },
   { q: "What is your return policy?", a: "We offer a 30-day hassle-free return policy. Items must be unworn and in original packaging." },
   { q: "Do you ship internationally?", a: "Yes, we ship to over 40 countries. International delivery takes 10–14 business days." },
@@ -24,16 +24,20 @@ const Contact = () => {
   const pages = useSelector((state) => state.site.pages);
   const storeInfo = useSelector((state) => state.site.storeInfo);
   // Editable from the admin Website Editor -> Contact page (heading/subtitle)
-  const formText = getCmsSection(pages, "contact", "form_text") || {};
+ const formText = getCmsSection(pages, "contact", "form_text") || {};
   // Editable from admin Settings -> Store details (name/email/phone/address) —
   // this is the actual source of truth for "Visit Us"; CMS "info" section is
   // kept only as a fallback for anything Settings hasn't been filled in yet.
   const info = getCmsSection(pages, "contact", "info") || {};
+  const faqsContent = getCmsSection(pages, "contact", "faqs");
+  const FAQS = faqsContent?.faqs?.length
+    ? faqsContent.faqs.map((f) => ({ q: f.question, a: f.answer }))
+    : DEFAULT_FAQS;
 
   const INFO = [
-    { icon: <Mail size={18} strokeWidth={1.5} />, label: "Email Us", value: storeInfo.supportEmail || info.email || "hello@zeescents.com", sub: "We reply within 24 hours" },
-    { icon: <Phone size={18} strokeWidth={1.5} />, label: "Call Us", value: storeInfo.phone || info.phone || "+92 300 000 0000", sub: "Mon–Fri, 9am to 6pm" },
-    { icon: <MapPin size={18} strokeWidth={1.5} />, label: "Visit Us", value: storeInfo.address || info.address || "Lahore, Pakistan", sub: "By appointment only" },
+    { icon: <Mail size={18} strokeWidth={1.5} />, label: "Email Us", value: storeInfo.supportEmail || info.email || "hello@zeescents.com", sub: info.emailSub || "We reply within 24 hours" },
+    { icon: <Phone size={18} strokeWidth={1.5} />, label: "Call Us", value: storeInfo.phone || info.phone || "+92 300 000 0000", sub: info.phoneSub || "Mon–Fri, 9am to 6pm" },
+    { icon: <MapPin size={18} strokeWidth={1.5} />, label: "Visit Us", value: storeInfo.address || info.address || "Lahore, Pakistan", sub: info.addressSub || "By appointment only" },
   ];
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
@@ -46,25 +50,25 @@ const Contact = () => {
     <div className="bg-white">
       <HeroSection
   mode="contact"
-  image={hero01}
-  badge={{ label: "Hello", text: "We'd love to hear from you" }}
+  image={resolveImg(formText.image)}
+  imagePosition={formText.imagePosition || "center center"}
+  mobileImagePosition={formText.mobileImagePosition || "90% 22%"}
+  badge={{ label: formText.badgeLabel || "Hello", text: formText.badgeText || "We'd love to hear from you" }}
   heading={formText.title || "Let's start a conversation"}
   subtext={formText.subtitle || "Have a question, collaboration idea, or just want to say hi? Our team is here to help."}
-  primaryLabel="Send a Message"
-  secondaryLabel="Visit Our Store"
+  primaryLabel={formText.primaryLabel || "Send a Message"}
+  secondaryLabel={formText.secondaryLabel || "Visit Our Store"}
 />
 
-      <section className="bg-[#f8f8f8] px-4 py-16 sm:px-8 md:px-12 lg:px-20 xl:px-28">
-        <div className="mx-auto max-w-7xl">
+      <section className="page-section bg-[#f8f8f8]">
+        <div className="page-inner">
           <div className="mb-10 flex flex-col items-start justify-between gap-4 lg:mb-14 lg:flex-row lg:items-end">
             <div>
               <span className="font-mono text-[10px] tracking-[0.25em] uppercase text-[#c9a96e] sm:text-[11px]">
                 ZeeScents — Get in touch
               </span>
-              <h2 className="mt-3 font-display text-[30px] leading-[1.05] font-medium text-black sm:text-[40px] md:text-[50px] lg:text-[54px]">
-                Let's start a
-                <br />
-                conversation.
+              <h2 className="mt-3 font-display text-pretty text-[clamp(2rem,4vw,3.75rem)] font-medium leading-[1.08] tracking-tight text-black">
+                Let's start a conversation
               </h2>
             </div>
             <p className="max-w-xs pb-1 text-sm leading-relaxed text-black/50">
@@ -155,17 +159,15 @@ const Contact = () => {
         </div>
       </section>
 
-      <section className="bg-white px-4 py-10 sm:px-6 sm:py-12 md:px-8 md:py-16 lg:px-12 lg:py-20 xl:px-20 2xl:px-28">
-        <div className="mx-auto max-w-7xl">
+      <section className="page-section bg-white">
+        <div className="page-inner">
           <div className="mb-8 flex flex-col items-start justify-between gap-4 lg:mb-10 lg:flex-row lg:items-end">
             <div>
               <span className="font-mono text-[10px] tracking-[0.25em] uppercase text-[#c9a96e] sm:text-[11px]">
                 Frequently asked
               </span>
-              <h2 className="mt-3 font-display text-[30px] leading-[1.05] font-medium text-black sm:text-[40px] md:text-[50px] lg:text-[54px]">
-                Questions we get
-                <br />
-                asked often.
+              <h2 className="mt-3 font-display text-pretty text-[clamp(2rem,4vw,3.75rem)] font-medium leading-[1.08] tracking-tight text-black">
+                Questions we get asked often
               </h2>
             </div>
           </div>

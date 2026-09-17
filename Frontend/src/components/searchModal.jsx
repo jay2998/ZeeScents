@@ -1,18 +1,27 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Search, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { fetchProductsRequest } from "../api/productsApi";
+import { resolveImg } from "../utils/resolveImg";
+import { formatPrice } from "../utils/price";
 
 const TRENDING = ["Oud", "Vanilla", "Rose", "Citrus"];
 
 const SearchModal = ({ isOpen, onClose }) => {
   const [query, setQuery] = useState("");
+  const [results, setResults] = useState([]);
+  const [loading, setLoading] = useState(false);
   const inputRef = useRef(null);
 
   useEffect(() => {
   if (isOpen) {
     inputRef.current?.focus();
   } else {
-    setTimeout(() => setQuery(""), 0);
+    setTimeout(() => {
+      setQuery("");
+      setResults([]);
+    }, 0);
   }
 }, [isOpen]);
 
@@ -23,6 +32,24 @@ const SearchModal = ({ isOpen, onClose }) => {
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onClose]);
+
+  // Debounced live search against the real products endpoint.
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResults([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const timer = setTimeout(() => {
+      fetchProductsRequest({ search: trimmed, limit: 6 })
+        .then((res) => setResults(res?.data || []))
+        .catch(() => setResults([]))
+        .finally(() => setLoading(false));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   return (
     <AnimatePresence>
@@ -72,9 +99,35 @@ const SearchModal = ({ isOpen, onClose }) => {
 
             <div className="pt-4">
               {query ? (
-                <p className="py-8 text-center text-sm text-gray-500">
-                  No results yet — hook this up to your search logic
-                </p>
+                loading ? (
+                  <p className="py-8 text-center text-sm text-gray-500">Searching…</p>
+                ) : results.length > 0 ? (
+                  <ul className="max-h-80 divide-y divide-gray-100 overflow-y-auto">
+                    {results.map((product) => (
+                      <li key={product.id}>
+                        <Link
+                          to={`/shop/${product.slug}`}
+                          onClick={onClose}
+                          className="flex items-center gap-3 py-3 hover:bg-gray-50"
+                        >
+                          <img
+                            src={resolveImg(product.image_url)}
+                            alt={product.name}
+                            className="h-12 w-12 shrink-0 rounded-lg object-cover bg-gray-100"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="truncate text-sm font-medium text-gray-900">{product.name}</p>
+                            <p className="text-xs text-gray-500">{formatPrice(product.price)}</p>
+                          </div>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="py-8 text-center text-sm text-gray-500">
+                    No products found for "{query}"
+                  </p>
+                )
               ) : (
                 <>
                   <p className="mb-3 text-xs font-medium uppercase tracking-wide text-gray-400">

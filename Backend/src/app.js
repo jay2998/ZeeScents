@@ -20,13 +20,15 @@ import reviewRoutes from "./modules/reviews/review.routes.js";
 import promoRoutes from "./modules/promotions/promotion.routes.js";
 import adminRoutes from "./modules/admin/admin.routes.js";
 import cmsRoutes from "./modules/cms/cms.routes.js";
+import contactRoutes from "./modules/contact/contact.routes.js";
+import newsletterRoutes from "./modules/newsletter/newsletter.routes.js";
 
 const app = express();
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 app.use(cors({ origin: config.frontendUrl, credentials: true }));
 app.use(express.json());
-app.use("/uploads", express.static("uploads"));
+app.use("/api/uploads", express.static("uploads"));
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -52,6 +54,8 @@ app.use("/api/customers", customerRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/promotions", promoRoutes);
 app.use("/api/cms", cmsRoutes);
+app.use("/api/contact", contactRoutes);
+app.use("/api/newsletter", newsletterRoutes);
 
 // Catch-all 404 for unknown API routes
 app.use("/api", notFoundHandler);

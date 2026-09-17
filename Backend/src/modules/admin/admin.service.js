@@ -22,19 +22,29 @@ export class AdminService {
   }
 
   // Public, unauthenticated subset of store settings — safe to expose to the
-  // storefront (e.g. the Contact page's "Visit Us" details) since it only
-  // ever returns the "store" section, never shipping/tax/notifications.
+  // storefront (e.g. the Contact page's "Visit Us" details, and the flat
+  // shipping rate/free-shipping threshold shown in the cart and used at
+  // checkout). Only "store" and the non-sensitive parts of "shipping" are
+  // ever returned here — never tax, notifications, or payment settings.
   static async getPublicStoreInfo() {
     const [rows] = await pool.query(
-      "SELECT setting_value FROM store_settings WHERE setting_key = 'store'"
+      "SELECT setting_key, setting_value FROM store_settings WHERE setting_key IN ('store', 'shipping')"
     );
-    const raw = rows[0]?.setting_value;
-    const store = typeof raw === "string" ? JSON.parse(raw) : raw || {};
+    const parsed = Object.fromEntries(
+      rows.map((row) => [row.setting_key, typeof row.setting_value === "string" ? JSON.parse(row.setting_value) : row.setting_value || {}])
+    );
+    const store = parsed.store || {};
+    const shipping = parsed.shipping || {};
     return {
       name: store.name || "",
       supportEmail: store.supportEmail || "",
       phone: store.phone || "",
       address: store.address || "",
+      shipping: {
+        flatRate: shipping.flatRate ?? 200,
+        freeThreshold: shipping.freeThreshold ?? 0,
+        codEnabled: shipping.codEnabled ?? true,
+      },
     };
   }
 

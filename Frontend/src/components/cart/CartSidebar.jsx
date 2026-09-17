@@ -3,6 +3,7 @@ import { X, Minus, Plus, Trash2 } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { removeFromCartThunk as removeFromCart, updateQuantityThunk } from "../../features/cart/cartThunks";
+import { resolveImg } from "../../utils/resolveImg";
 // TODO: no updateQuantity thunk exists yet in cartThunks.js/cartApi.js — add one there,
 // then wire handleDecrease/handleIncrease below to it.
 
@@ -68,10 +69,10 @@ const CartSidebar = ({ isOpen, onClose }) => {
                   {items.map((item) => (
                     <div key={`${item.id}-${item.size ?? ""}-${item.color ?? ""}`} className="flex gap-4">
                       <img
-                        src={(item.image_url || item.image)}
-                        alt={(item.name || item.title)}
-                        className="h-20 w-16 rounded-xl object-cover"
-                      />
+  src={resolveImg(item.image_url || item.image)}
+  alt={item.name || item.title}
+  className="h-20 w-16 rounded-xl object-cover"
+/>
                       <div className="flex flex-1 flex-col">
                         <div className="flex items-start justify-between">
                           <p className="text-sm font-medium text-gray-900">

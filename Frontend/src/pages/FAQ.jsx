@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
+import PageHeader from "../components/layout/PageHeader";
 
 const FAQ_SECTIONS = [
   {
@@ -100,16 +101,13 @@ const FAQ = () => {
   const [openKey, setOpenKey] = useState(null);
 
   return (
-    <section className="min-h-screen bg-white px-4 py-16 sm:px-8 md:px-12 lg:px-20 xl:px-28">
-      <div className="mx-auto max-w-3xl">
-        <div className="mb-12 text-center">
-          <h1 className="text-[clamp(2rem,4vw,3rem)] font-semibold tracking-tight text-black">
-            Frequently Asked Questions
-          </h1>
-          <p className="mt-3 text-sm text-black/50">
-            Everything you need to know about ordering, shipping, returns, and sizing.
-          </p>
-        </div>
+    <section className="page-section min-h-screen bg-white">
+      <div className="page-inner">
+        <PageHeader
+          eyebrow="Support"
+          title="Frequently Asked Questions"
+          subtitle="Everything you need to know about ordering, shipping, returns, and sizing."
+        />
 
         <div className="flex flex-col gap-10">
           {FAQ_SECTIONS.map((section) => (

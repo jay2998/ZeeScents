@@ -1,7 +1,9 @@
 import pool from "../../config/db.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import crypto from "crypto";
 import { config } from "../../config/env.js";
+import { sendPasswordResetEmail } from "../../utils/email.js";
 
 export class AuthService {
   static async signup({ email, password, first_name, last_name }) {
@@ -99,5 +101,61 @@ export class AuthService {
     }
 
     return users[0];
+  }
+
+  // ─── Forgot password ───────────────────────────────────────────────────────
+  // Always resolves without revealing whether the email exists, to avoid
+  // leaking which addresses have accounts.
+  static async requestPasswordReset(email) {
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      const error = new Error("A valid email address is required");
+      error.status = 400;
+      throw error;
+    }
+
+    const [users] = await pool.query("SELECT id FROM users WHERE email = ?", [normalizedEmail]);
+    if (users.length > 0) {
+      const token = crypto.randomBytes(32).toString("hex");
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+      await pool.query(
+        "INSERT INTO password_resets (email, token, expires_at) VALUES (?, ?, ?)",
+        [normalizedEmail, token, expiresAt]
+      );
+
+      const resetUrl = `${config.appUrl}/reset-password?token=${token}`;
+      await sendPasswordResetEmail(normalizedEmail, resetUrl);
+    }
+
+    return { message: "If an account exists for that email, a reset link has been sent." };
+  }
+
+  static async resetPassword(token, newPassword) {
+    if (!token || !newPassword || newPassword.length < 8) {
+      const error = new Error("A valid token and a password of at least 8 characters are required");
+      error.status = 400;
+      throw error;
+    }
+
+    const [resets] = await pool.query(
+      "SELECT * FROM password_resets WHERE token = ? AND expires_at > NOW() ORDER BY id DESC LIMIT 1",
+      [token]
+    );
+    if (resets.length === 0) {
+      const error = new Error("This reset link is invalid or has expired");
+      error.status = 400;
+      throw error;
+    }
+
+    const reset = resets[0];
+    const hash = await bcrypt.hash(newPassword, 10);
+    await pool.query("UPDATE users SET password_hash = ? WHERE email = ?", [hash, reset.email]);
+
+    // Invalidate every outstanding reset token for this email, not just the
+    // one used, so an older leaked link can't still be redeemed afterwards.
+    await pool.query("DELETE FROM password_resets WHERE email = ?", [reset.email]);
+
+    return { message: "Password has been reset. You can now log in." };
   }
 }

@@ -2,6 +2,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import Login from "./Login";
 import SignUp from "./SignUp";
+import ForgotPassword from "./ForgotPassword";
 
 const AuthModal = ({ view, onClose }) => (
   <AnimatePresence>
@@ -25,6 +26,8 @@ const AuthModal = ({ view, onClose }) => (
             <Login />
           ) : view === "signUp" ? (
             <SignUp />
+          ) : view === "forgotPassword" ? (
+            <ForgotPassword />
           ) : null}{" "}
         </motion.div>
       </motion.div>

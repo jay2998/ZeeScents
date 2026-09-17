@@ -46,7 +46,8 @@ const CARD_TEMPLATES = [
 
 const StyleWearSection = () => {
   const sectionState = useSelector((state) => state.site.sections.find((s) => s.id === "fragrance-guide"));
-  const overrides = sectionState?.content?.cards || [];
+  const content = sectionState?.content || {};
+  const overrides = content.cards || [];
 
   const cards = CARD_TEMPLATES.map((template) => {
     const override = overrides.find((o) => o.id === template.id);
@@ -66,16 +67,15 @@ const StyleWearSection = () => {
             <span className="bg-black rounded-full p-2 text-white">
               <GiTiger size={13} />
             </span>
-            <span className="pr-3">What defines our scents</span>
+            <span className="pr-3">{content.badge || "What defines our scents"}</span>
           </span>
 
           <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold leading-tight tracking-wide text-black">
-            Where scent meets memory
+            {content.heading || "Where scent meets memory"}
           </h2>
 
           <p className="max-w-2xl text-sm sm:text-base text-black/50 leading-relaxed">
-            Thoughtful fragrance design blending memorable notes, balance and
-            versatility for every kind of moment.
+            {content.subtext || "Thoughtful fragrance design blending memorable notes, balance and versatility for every kind of moment."}
           </p>
         </div>
 

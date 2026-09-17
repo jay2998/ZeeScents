@@ -4,15 +4,12 @@ import { useDispatch, useSelector } from "react-redux";
 import { Minus, Plus, Trash2, ShoppingBag } from "lucide-react";
 
 import { removeFromCartThunk as removeFromCart, updateQuantityThunk } from "../features/cart/cartThunks";
+import { validatePromoRequest } from "../api/promotionsApi";
 
 import { formatPrice } from "../utils/price";
+import PageHeader from "../components/layout/PageHeader";
 
 const FREE_SHIPPING_THRESHOLD = 150;
-
-const VALID_PROMO_CODES = {
-  ZEESCENTS10: 0.1,
-  WELCOME15: 0.15,
-};
 
 const CartPage = () => {
   const dispatch = useDispatch();
@@ -21,17 +18,16 @@ const CartPage = () => {
   const items = useSelector((state) => state.cart?.items) || [];
 
   const [promoInput, setPromoInput] = useState("");
-  const [appliedPromo, setAppliedPromo] = useState(null);
+  const [appliedPromo, setAppliedPromo] = useState(null); // { code, discount, discount_type, discount_value }
   const [promoError, setPromoError] = useState("");
+  const [promoChecking, setPromoChecking] = useState(false);
 
   const subtotal = items.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0
   );
 
-  const discount = appliedPromo
-    ? subtotal * appliedPromo.rate
-    : 0;
+  const discount = appliedPromo?.discount || 0;
 
   const shipping =
     subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD
@@ -53,21 +49,27 @@ const CartPage = () => {
     100
   );
 
-  const handleApplyPromo = (e) => {
+  const handleApplyPromo = async (e) => {
     e.preventDefault();
 
     const code = promoInput.trim().toUpperCase();
+    if (!code) return;
 
-    if (VALID_PROMO_CODES[code]) {
+    setPromoChecking(true);
+    setPromoError("");
+    try {
+      const result = await validatePromoRequest(code, subtotal);
       setAppliedPromo({
-        code,
-        rate: VALID_PROMO_CODES[code],
+        code: result.promo_code,
+        discount: result.discount,
+        discount_type: result.discount_type,
+        discount_value: result.discount_value,
       });
-
-      setPromoError("");
-    } else {
+    } catch (error) {
       setAppliedPromo(null);
-      setPromoError("That code isn't valid.");
+      setPromoError(error.response?.data?.message || "That code isn't valid.");
+    } finally {
+      setPromoChecking(false);
     }
   };
 
@@ -78,7 +80,7 @@ const CartPage = () => {
   if (items.length === 0) {
     return (
       <section className="flex min-h-[70vh] flex-col items-center justify-center gap-4 bg-white px-6 text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#f3f3f3]">
+        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#eeeeee]">
           <ShoppingBag
             size={26}
             className="text-black/40"
@@ -110,12 +112,14 @@ const CartPage = () => {
   // =========================
 
   return (
-    <section className="min-h-screen bg-white px-4 py-10 sm:px-8 md:px-12 lg:px-20 xl:px-28">
-      <div className="mx-auto max-w-6xl">
+    <section className="page-section min-h-screen bg-white">
+      <div className="page-inner">
 
-        <h1 className="mb-8 text-[clamp(1.75rem,3vw,2.5rem)] font-semibold tracking-tight text-black">
-          Your Bag
-        </h1>
+        <PageHeader
+          eyebrow="Bag"
+          title="Your Bag"
+          subtitle="Review your pieces, apply a code, and continue to checkout."
+        />
 
         {/* Free Shipping Progress */}
 
@@ -285,9 +289,10 @@ const CartPage = () => {
 
                   <button
                     type="submit"
-                    className="rounded-xl bg-black px-4 py-2.5 text-sm font-medium text-white hover:bg-black/90"
+                    disabled={promoChecking}
+                    className="rounded-xl bg-black px-4 py-2.5 text-sm font-medium text-white hover:bg-black/90 disabled:opacity-50"
                   >
-                    Apply
+                    {promoChecking ? "Checking…" : "Apply"}
                   </button>
 
                 </div>
@@ -301,12 +306,15 @@ const CartPage = () => {
                 {appliedPromo && (
                   <p className="text-xs text-[#8a7148]">
                     Code {appliedPromo.code} applied (
-                    {appliedPromo.rate * 100}% off)
+                    {appliedPromo.discount_type === "percentage"
+                      ? `${appliedPromo.discount_value}% off`
+                      : `${formatPrice(appliedPromo.discount_value)} off`}
+                    )
                   </p>
                 )}
 
                 <p className="text-[11px] text-black/35">
-                  Try ZEESCENTS10 or WELCOME15
+                  Have a promo code? Enter it above.
                 </p>
               </form>
 
@@ -356,7 +364,7 @@ const CartPage = () => {
 
               <button
                 type="button"
-                onClick={() => navigate("/checkout")}
+                onClick={() => navigate("/checkout", { state: { appliedPromo } })}
                 className="mt-2 w-full rounded-xl bg-black py-3.5 text-sm font-medium text-white transition hover:bg-black/90"
               >
                 Proceed to Checkout

@@ -19,7 +19,6 @@ const NAV_LINKS = [
   { name: "HOME", path: "/" },
   { name: "ABOUT", path: "/about" },
   { name: "SHOP", path: "/shops" },
-  { name: "COLLECTION", path: "/collections" },
   { name: "CONTACT", path: "/contact" },
 ];
 
@@ -42,7 +41,11 @@ const whiteNavbarPages = [
   "/faq",
   "/shipping-returns",
   "/orders",
+  "/orders/:orderId",
   "/order-success/:orderId",
+  "/privacy-policy",
+  "/terms-of-service",
+  "/cookie-settings",
 ];
 
 const isWhiteNavbar = whiteNavbarPages.some((pattern) => {
@@ -89,13 +92,13 @@ const navbarSolid = isWhiteNavbar || isScrolled || isMobileMenuOpen;
   return (
     <>
       <nav
-  className={`fixed top-0 left-0 z-50 w-full px-4 py-4 transition-all duration-300 md:px-7 md:py-6 ${
+  className={`page-x fixed top-0 left-0 z-50 w-full py-4 transition-all duration-300 md:py-5 ${
     navbarSolid
       ? "bg-[#f8f8f8] text-black shadow-sm backdrop-blur-xl"
       : "bg-transparent"
   }`}
 >
-        <div className="mx-auto flex max-w-7xl items-center justify-between">
+        <div className="page-inner flex items-center justify-between">
           <Link
             to="/"
             className={`cursor-pointer font-display text-[22px] font-semibold tracking-wide transition-all duration-200 md:text-[24px] ${

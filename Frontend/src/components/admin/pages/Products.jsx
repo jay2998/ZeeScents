@@ -13,6 +13,7 @@ import { useAdminResource } from "../hooks/useAdminResource";
 import { useToast } from "../components/ui/Toast";
 import { getProducts, saveProduct, deleteProduct } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
+import { resolveImg } from "../../../utils/resolveImg";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
@@ -27,12 +28,6 @@ const MAX_IMAGES = 5;
 // images: [{ id, file?: File, url?: string (existing, from server), preview: string, isCover: boolean }]
 const emptyForm = { name: "", category_name: "", price: "", stock: "", status: "draft", sku: "", images: [] };
 
-const resolveImg = (url) => {
-  if (!url) return "";
-  if (url.startsWith("http")) return url;
-  if (url.startsWith("/uploads")) return `http://localhost:5000${url}`;
-  return url;
-};
 const uid = () => Math.random().toString(36).slice(2, 9);
 
 export const Products = () => {

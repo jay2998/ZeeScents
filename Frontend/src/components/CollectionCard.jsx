@@ -20,37 +20,62 @@ const CollectionCard = ({
         reverse ? "lg:flex-row-reverse" : "lg:flex-row"
       }`}
     >
-      <div className="relative min-h-[220px] w-full overflow-hidden bg-black sm:min-h-[280px] lg:w-1/2 lg:min-h-[22rem]">
-        {images.map((img, i) => (
-          <img
-            key={i}
-            src={img}
-            alt={`Collection ${i + 1}`}
-            className="absolute inset-0 h-full w-full object-cover transition-opacity duration-500"
-            style={{ opacity: i === current ? 1 : 0 }}
-          />
-        ))}
+      <div className="relative min-h-[220px] w-full overflow-hidden bg-neutral-200 sm:min-h-[280px] lg:min-h-[22rem] lg:w-1/2">
+  {images.map((img, i) => (
+    <div
+      key={i}
+      className="absolute inset-0 transition-opacity duration-500"
+      style={{
+        opacity: i === current ? 1 : 0,
+        pointerEvents: i === current ? "auto" : "none",
+      }}
+    >
+      {/* Background */}
+      <img
+        src={img}
+        alt=""
+        aria-hidden="true"
+        className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl"
+      />
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-transparent" />
+      {/* Dark/light overlay over background */}
+      <div className="absolute inset-0 bg-black/20" />
 
-        <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/30 px-3 py-2 backdrop-blur-md">
-          {images.map((_, i) => (
-            <button
-              key={i}
-              onClick={() => setCurrent(i)}
-              aria-label={`Show collection image ${i + 1}`}
-              className="transition-all duration-300"
-              style={{
-                width: i === current ? "28px" : "8px",
-                height: "8px",
-                borderRadius: "999px",
-                background:
-                  i === current ? "#ffffff" : "rgba(255,255,255,0.4)",
-              }}
-            />
-          ))}
-        </div>
+      {/* Actual image */}
+      <div className="relative z-[1] flex h-full w-full items-center justify-center p-3 sm:p-4">
+        <img
+          src={img}
+          alt={`Collection ${i + 1}`}
+          className="max-h-full max-w-full object-contain"
+          loading="lazy"
+          draggable={false}
+        />
       </div>
+    </div>
+  ))}
+
+  <div className="absolute inset-0 z-[2] bg-gradient-to-t from-black/20 via-transparent to-transparent" />
+
+  <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/30 px-3 py-2 backdrop-blur-md">
+    {images.map((_, i) => (
+      <button
+        key={i}
+        onClick={() => setCurrent(i)}
+        aria-label={`Show collection image ${i + 1}`}
+        className="transition-all duration-300"
+        style={{
+          width: i === current ? "28px" : "8px",
+          height: "8px",
+          borderRadius: "999px",
+          background:
+            i === current
+              ? "#ffffff"
+              : "rgba(255,255,255,0.4)",
+        }}
+      />
+    ))}
+  </div>
+</div>
 
       <div className="flex w-full flex-col justify-center gap-6 bg-[#eeeeee] px-5 py-8 sm:px-6 sm:py-10 md:px-8 lg:w-1/2 lg:p-10">
         <div className="flex flex-col gap-4">

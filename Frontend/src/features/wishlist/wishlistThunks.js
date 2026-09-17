@@ -1,5 +1,6 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import { getWishlistRequest, addToWishlistRequest, removeFromWishlistRequest } from "../../api/wishlistApi";
+import { fetchProductBySlugRequest } from "../../api/productsApi";
 
 // Pulls the server-side wishlist (only meaningful once logged in — the
 // backend route requires auth) and hydrates local state with it.
@@ -41,5 +42,41 @@ export const removeFromWishlistThunk = createAsyncThunk(
     } catch (error) {
       return thunkAPI.rejectWithValue(error.response?.data || { message: "Failed to remove from wishlist" });
     }
+  }
+);
+
+// Called right after a successful login/signup. A guest may have wishlisted
+// items locally (by slug, in localStorage — see wishlistSlice) before ever
+// creating an account. This resolves each guest slug to its product id and
+// adds it server-side, so nothing they wishlisted as a guest is lost once
+// they're identified. Best-effort per item — one bad/deleted slug shouldn't
+// block the rest from merging.
+const GUEST_WISHLIST_STORAGE_KEY = "zeescents_wishlist_slugs";
+
+export const mergeGuestWishlistThunk = createAsyncThunk(
+  "wishlist/mergeGuest",
+  async (_, thunkAPI) => {
+    let guestSlugs = [];
+    try {
+      guestSlugs = JSON.parse(localStorage.getItem(GUEST_WISHLIST_STORAGE_KEY) || "[]");
+    } catch {
+      guestSlugs = [];
+    }
+
+    if (!Array.isArray(guestSlugs) || guestSlugs.length === 0) {
+      return { merged: 0 };
+    }
+
+    const results = await Promise.allSettled(
+      guestSlugs.map(async (slug) => {
+        const product = await fetchProductBySlugRequest(slug);
+        const productId = product?.data?.id ?? product?.id;
+        if (!productId) throw new Error(`No product found for slug ${slug}`);
+        await addToWishlistRequest(productId);
+      })
+    );
+
+    const merged = results.filter((result) => result.status === "fulfilled").length;
+    return { merged };
   }
 );

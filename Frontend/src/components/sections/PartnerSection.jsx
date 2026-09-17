@@ -19,35 +19,39 @@ const LOGOS = [
 ];
 
 const PartnersSection = ({
-  avatars = AVATARS,
+  avatars,
   logos = LOGOS,
-  rating = "4.9/5",
-  ratingColor = "#ff6a00",
-  trustText = "Trusted by 1k+ customers",
+  rating,
+  ratingColor,
+  trustText,
   tickerSpeed = 30,
   bg = "bg-[#f8f8f8]",
 }) => {
+  const avatarList = avatars && avatars.length ? avatars : AVATARS;
+  const displayRating = rating || "4.9/5";
+  const displayRatingColor = ratingColor || "#c9a96e";
+  const displayTrustText = trustText || "Trusted by 1k+ customers";
   const tickerLogos = [...logos, ...logos, ...logos, ...logos, ...logos];
   const sectionRef = useRef(null);
   const isInView = useInView(sectionRef, { once: true, margin: "-60px" });
 
   return (
-    <section ref={sectionRef} className={`w-full ${bg} overflow-hidden`}>
+    <section ref={sectionRef} className={`page-x w-full overflow-hidden border-b border-black/6 ${bg}`}>
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={isInView ? { opacity: 1, y: 0 } : {}}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-        className="flex flex-col gap-4 px-4 py-5 sm:px-6 md:flex-row md:items-center md:justify-between md:px-10 lg:px-16 xl:px-28 md:py-6 border-b border-black/6"
+        className="page-inner flex flex-col gap-4 py-5 md:flex-row md:items-center md:justify-between md:py-6"
       >
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:gap-5">
           <div className="flex items-center">
-            {avatars.map((src, i) => (
+            {avatarList.map((src, i) => (
               <div
                 key={i}
                 className="relative w-8 h-8 sm:w-9 sm:h-9 rounded-full overflow-hidden border-2 border-white"
                 style={{
                   marginLeft: i > 0 ? "-10px" : 0,
-                  zIndex: avatars.length - i,
+                  zIndex: avatarList.length - i,
                 }}
               >
                 <img src={src} alt="" className="w-full h-full object-cover" loading="lazy" />
@@ -63,19 +67,19 @@ const PartnersSection = ({
                 <Star
                   key={i}
                   size={13}
-                  fill={ratingColor}
-                  stroke={ratingColor}
+                  fill={displayRatingColor}
+                  stroke={displayRatingColor}
                   strokeWidth={1.5}
                 />
               ))}
             </div>
-            <span className="text-xs font-medium text-black/40">{rating}</span>
+            <span className="text-xs font-medium text-black/40">{displayRating}</span>
           </div>
 
           <div className="hidden md:block w-px h-5 bg-black/10" />
 
           <span className="text-xs font-medium text-black/60 tracking-wide">
-            {trustText}
+            {displayTrustText}
           </span>
         </div>
 

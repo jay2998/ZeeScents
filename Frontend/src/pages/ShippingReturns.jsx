@@ -1,4 +1,5 @@
 import { Truck, RotateCcw, Clock, Globe } from "lucide-react";
+import PageHeader from "../components/layout/PageHeader";
 
 const SHIPPING_TIERS = [
   { label: "Standard Shipping", time: "5–7 business days", cost: "Free over $150, otherwise $9.95" },
@@ -14,16 +15,13 @@ const RETURN_STEPS = [
 
 const ShippingReturns = () => {
   return (
-    <section className="min-h-screen bg-white px-4 py-16 sm:px-8 md:px-12 lg:px-20 xl:px-28">
-      <div className="mx-auto max-w-4xl">
-        <div className="mb-14 text-center">
-          <h1 className="text-[clamp(2rem,4vw,3rem)] font-semibold tracking-tight text-black">
-            Shipping & Returns
-          </h1>
-          <p className="mt-3 text-sm text-black/50">
-            Clear, simple policies — because good service is part of good design.
-          </p>
-        </div>
+    <section className="page-section min-h-screen bg-white">
+      <div className="page-inner">
+        <PageHeader
+          eyebrow="Support"
+          title="Shipping & Returns"
+          subtitle="Clear, simple policies — because good service is part of good design."
+        />
 
         {/* Shipping */}
         <div className="mb-16">

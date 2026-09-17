@@ -55,7 +55,17 @@ export class OrderService {
       }
 
       const taxAmount = 0;
-      const shippingCost = 200;
+      // Shipping is server-computed from the admin-configurable settings
+      // (never trusted from the client) so the flat rate and free-shipping
+      // threshold set in the admin panel are actually honoured at checkout.
+      const [[shippingSettingRow]] = await connection.query(
+        "SELECT setting_value FROM store_settings WHERE setting_key = 'shipping'"
+      );
+      const rawShipping = shippingSettingRow?.setting_value;
+      const shippingSettings = typeof rawShipping === "string" ? JSON.parse(rawShipping) : rawShipping || {};
+      const flatRate = Number(shippingSettings.flatRate ?? 200);
+      const freeThreshold = Number(shippingSettings.freeThreshold ?? 0);
+      const shippingCost = freeThreshold > 0 && subtotal >= freeThreshold ? 0 : flatRate;
       let discountAmount = 0;
       let appliedPromo = null;
 

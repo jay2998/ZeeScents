@@ -8,7 +8,7 @@ const BlogPost = () => {
 
   if (!post) {
     return (
-      <section className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-white text-center">
+      <section className="flex min-h-[70vh] flex-col items-center justify-center gap-3 bg-white text-center">
         <p className="text-lg font-semibold text-black">Post not found</p>
         <Link to="/blog" className="text-sm text-black/60 underline">
           Back to journal
@@ -22,18 +22,18 @@ const BlogPost = () => {
   return (
     <article className="bg-white">
       {/* Cover */}
-      <div className="relative -mt-16 h-[45vh] w-full overflow-hidden sm:h-[55vh] md:-mt-20">
-        <img src={post.img} alt={post.title} className="h-full w-full object-cover" />
+      <div className="relative -mt-16 flex min-h-[100dvh] w-full items-end overflow-hidden md:-mt-20">
+        <img src={post.img} alt={post.title} className="absolute inset-0 h-full w-full object-cover" />
         <div
           className="absolute inset-0"
           style={{ background: "linear-gradient(180deg, rgba(5,5,5,0.35) 0%, rgba(5,5,5,0.75) 100%)" }}
         />
-        <div className="absolute inset-x-0 bottom-0 px-5 pb-10 sm:px-10 lg:px-20">
-          <div className="mx-auto max-w-3xl">
-            <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm">
+        <div className="page-x relative z-10 w-full pb-14">
+          <div className="page-inner max-w-3xl text-left">
+            <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-medium uppercase tracking-wider text-white backdrop-blur-sm">
               {post.category}
             </span>
-            <h1 className="mt-4 font-display text-[clamp(1.8rem,4.5vw,3.25rem)] font-semibold leading-[1.1] text-white">
+            <h1 className="mt-6 font-display text-pretty text-[clamp(2.1rem,4.6vw,4.25rem)] font-medium leading-[1.08] tracking-[-0.025em] text-white">
               {post.title}
             </h1>
           </div>
@@ -41,7 +41,8 @@ const BlogPost = () => {
       </div>
 
       {/* Meta + body */}
-      <div className="mx-auto max-w-3xl px-5 py-10 sm:px-10 lg:px-0">
+      <div className="page-section">
+      <div className="page-inner max-w-3xl">
         <Link to="/blog" className="mb-6 inline-flex items-center gap-1.5 text-sm text-black/50 hover:text-black">
           <ArrowLeft size={15} /> Back to journal
         </Link>
@@ -64,12 +65,13 @@ const BlogPost = () => {
           ))}
         </div>
       </div>
+      </div>
 
       {/* Related posts */}
       {related.length > 0 && (
-        <section className="bg-[#f8f8f8] px-5 py-14 sm:px-10 lg:px-20">
-          <div className="mx-auto max-w-6xl">
-            <h2 className="mb-6 text-xl font-semibold text-black">More from the journal</h2>
+        <section className="page-section bg-[#f8f8f8]">
+          <div className="page-inner">
+            <h2 className="mb-8 font-display text-[clamp(2rem,4vw,3.25rem)] font-medium tracking-tight text-black">More from the journal</h2>
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
               {related.map((b) => (
                 <Link key={b.slug} to={`/blog/${b.slug}`} className="group flex flex-col gap-3">

@@ -1,14 +1,23 @@
+import { useState } from "react";
 import {
   BsFacebook,
   BsInstagram,
   BsTwitter,
   BsYoutube,
+  BsLinkedin,
+  BsPinterest,
+  BsTiktok,
+  BsWhatsapp,
 } from "react-icons/bs";
+import { Globe, ShieldCheck, Truck, RotateCcw, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useSelector } from "react-redux";
+import { subscribeNewsletterRequest } from "../../api/newsletterApi";
+import { getCmsSection } from "../../utils/cms";
+import { resolveImg } from "../../utils/resolveImg";
 
 const shopLinks = [
   { name: "Shop All", path: "/shops" },
-  { name: "Collections", path: "/collections" },
   { name: "Wishlist", path: "/wishlist" },
 ];
 
@@ -23,113 +32,209 @@ const supportLinks = [
   { name: "My Orders", path: "/orders" },
 ];
 
+const legalLinks = [
+  { name: "Privacy Policy", path: "/privacy-policy" },
+  { name: "Terms of Use", path: "/terms-of-service" },
+  { name: "Cookie Settings", path: "/cookie-settings" },
+];
+
+const trustPoints = [
+  { Icon: Truck, label: "Free shipping over 5,000 PKR" },
+  { Icon: RotateCcw, label: "30-day hassle-free returns" },
+  { Icon: ShieldCheck, label: "Secure, encrypted checkout" },
+];
+
+// Maps whatever platform name an admin types in the Website Editor to an
+// icon. Unrecognized platforms still render (with a generic globe icon)
+// instead of silently disappearing.
+const SOCIAL_ICONS = {
+  instagram: BsInstagram,
+  facebook: BsFacebook,
+  twitter: BsTwitter,
+  x: BsTwitter,
+  youtube: BsYoutube,
+  linkedin: BsLinkedin,
+  pinterest: BsPinterest,
+  tiktok: BsTiktok,
+  whatsapp: BsWhatsapp,
+};
+
+const DEFAULT_SOCIALS = [
+  { platform: "Instagram", url: "https://instagram.com/zeescents" },
+  { platform: "Twitter", url: "https://twitter.com/zeescents" },
+  { platform: "Facebook", url: "https://facebook.com/zeescents" },
+  { platform: "YouTube", url: "https://youtube.com/@zeescents" },
+];
+
+const FooterLinkList = ({ title, links }) => (
+  <div className="flex flex-col gap-4">
+    <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/40">
+      {title}
+    </p>
+    <ul className="flex flex-col gap-3 text-sm text-white/65">
+      {links.map((link) => (
+        <li key={link.path}>
+          <Link
+            to={link.path}
+            className="inline-block transition-colors duration-200 hover:text-[#c9a96e]"
+          >
+            {link.name}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
 const Footer = () => {
+  const [email, setEmail] = useState("");
+  const [status, setStatus] = useState("idle"); // idle | loading | success | error
+  const [message, setMessage] = useState("");
+
+  const pages = useSelector((state) => state.site.pages);
+  const storeInfo = useSelector((state) => state.site.storeInfo);
+
+  // Editable from admin Website Editor -> Global Footer page.
+  const brand = getCmsSection(pages, "global_footer", "brand") || {};
+  const newsletter = getCmsSection(pages, "global_footer", "newsletter") || {};
+  const socialsContent = getCmsSection(pages, "global_footer", "socials");
+  const copyright = getCmsSection(pages, "global_footer", "copyright") || {};
+
+  const socials = socialsContent?.socials?.length ? socialsContent.socials : DEFAULT_SOCIALS;
+  const brandName = storeInfo?.name || "ZeeScents";
+
+  const handleSubscribe = async (e) => {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setStatus("loading");
+    try {
+      const response = await subscribeNewsletterRequest(email.trim());
+      setStatus("success");
+      setMessage(response.data?.message || "You're subscribed!");
+      setEmail("");
+    } catch (err) {
+      setStatus("error");
+      setMessage(err.response?.data?.message || "Something went wrong. Please try again.");
+    }
+  };
+
   return (
-    <footer className="bg-black text-white px-5 py-12 sm:px-8 md:px-12 lg:px-20 xl:px-28 sm:pt-14 sm:pb-8">
-      <div className="mx-auto flex max-w-7xl flex-col gap-12 sm:gap-16">
-        <div className="grid gap-12 lg:grid-cols-12 lg:items-start">
-          <div className="lg:col-span-4 flex flex-col gap-6 max-w-md">
-            <div className="flex flex-col gap-2">
-              <h2 className="text-3xl font-semibold tracking-wide">ZEESCENTS</h2>
-              <p className="text-sm leading-relaxed text-white/55">
-                Minimal luxury for those who dress with intention. Curated drops,
-                timeless pieces.
-              </p>
+    <footer className="bg-black text-white">
+      {/* Trust bar — quick reassurance strip, sits right above the footer content */}
+      <div className="page-x border-b border-white/10 py-6">
+        <div className="page-inner flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-x-12 sm:gap-y-3">
+          {trustPoints.map(({ Icon, label }) => (
+            <div key={label} className="flex items-center gap-3 text-white/60">
+              <Icon size={16} strokeWidth={1.5} className="shrink-0 text-[#c9a96e]" />
+              <span className="text-xs tracking-wide sm:text-[13px]">{label}</span>
             </div>
-
-            <div className="flex flex-col gap-3">
-              <p className="text-xs uppercase tracking-[0.25em] text-white/40">
-                Stay in the loop
-              </p>
-
-              <form className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="email"
-                  placeholder="your@email.com"
-                  className="flex-1 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-white/30"
-                />
-                <button
-                  type="submit"
-                  className="rounded-xl bg-white px-5 py-3 text-sm font-medium text-black transition hover:bg-white/90"
-                >
-                  Subscribe
-                </button>
-              </form>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 lg:col-span-8">
-            <div className="flex flex-col gap-4">
-              <p className="text-xs uppercase tracking-[0.25em] text-white/40">
-                Shop
-              </p>
-              <ul className="flex flex-col gap-3 text-sm text-white/70">
-  {shopLinks.map((link) => (
-    <li key={link.path}>
-      <Link to={link.path} className="transition hover:text-white">
-        {link.name}
-      </Link>
-    </li>
-  ))}
-</ul>
-            </div>
-
-            <div className="flex flex-col gap-4">
-              <p className="text-xs uppercase tracking-[0.25em] text-white/40">
-                Company
-              </p>
-              <ul className="flex flex-col gap-3 text-sm text-white/70">
-  {companyLinks.map((link) => (
-    <li key={link.path}>
-      <Link to={link.path} className="transition hover:text-white">
-        {link.name}
-      </Link>
-    </li>
-  ))}
-</ul>
-            </div>
-
-            <div className="col-span-2 flex flex-col gap-4 sm:col-span-1">
-              <p className="text-xs uppercase tracking-[0.25em] text-white/40">
-                Support
-              </p>
-              <ul className="flex flex-col gap-3 text-sm text-white/70">
-  {supportLinks.map((link) => (
-    <li key={link.path}>
-      <Link to={link.path} className="transition hover:text-white">
-        {link.name}
-      </Link>
-    </li>
-  ))}
-</ul>
-            </div>
-          </div>
+          ))}
         </div>
+      </div>
 
-        <div className="border-t border-white/10" />
+      <div className="page-x py-14 sm:py-16">
+        <div className="page-inner flex flex-col gap-14">
+          <div className="grid gap-12 lg:grid-cols-12 lg:gap-10">
+            {/* Brand + newsletter */}
+            <div className="flex flex-col gap-7 lg:col-span-5">
+              <div className="flex flex-col gap-3">
+                {brand.logo_image ? (
+                  <img
+                    src={resolveImg(brand.logo_image)}
+                    alt={brandName}
+                    className="h-9 w-auto object-contain"
+                  />
+                ) : (
+                  <h2 className="font-display text-2xl font-semibold tracking-wide sm:text-3xl">
+                    {brandName.toUpperCase()}
+                  </h2>
+                )}
+                <p className="max-w-sm text-sm leading-relaxed text-white/50">
+                  {brand.tagline ||
+                    "Minimal luxury for those who dress with intention. Curated drops, timeless pieces."}
+                </p>
+              </div>
 
-        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <p className="text-xs text-white/30">
-            © 2026 ZeeScents. All rights reserved.
-          </p>
+              <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:p-6">
+                <p className="font-display text-base font-medium text-white sm:text-lg">
+                  {newsletter.title || "Stay in the loop"}
+                </p>
+                <p className="text-sm leading-relaxed text-white/45">
+                  {newsletter.subtitle ||
+                    "Get first access to new drops, exclusive offers and stories from the studio."}
+                </p>
 
-          <div className="flex items-center gap-4">
-            <BsInstagram className="cursor-pointer text-white/40 transition hover:text-white" size={16} />
-            <BsTwitter className="cursor-pointer text-white/40 transition hover:text-white" size={16} />
-            <BsFacebook className="cursor-pointer text-white/40 transition hover:text-white" size={16} />
-            <BsYoutube className="cursor-pointer text-white/40 transition hover:text-white" size={16} />
+                <form onSubmit={handleSubscribe} className="mt-1 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={newsletter.placeholder || "your@email.com"}
+                    className="flex-1 rounded-xl border border-white/10 bg-black/40 px-4 py-3 text-sm text-white outline-none transition placeholder:text-white/30 focus:border-[#c9a96e]/60"
+                  />
+                  <button
+                    type="submit"
+                    disabled={status === "loading"}
+                    className="group flex items-center justify-center gap-2 rounded-xl bg-[#c9a96e] px-5 py-3 text-sm font-medium text-black transition hover:bg-[#d9bd88] disabled:opacity-60"
+                  >
+                    {status === "loading" ? "Subscribing..." : newsletter.buttonLabel || "Subscribe"}
+                    {status !== "loading" && (
+                      <ArrowRight size={14} className="transition-transform duration-200 group-hover:translate-x-0.5" />
+                    )}
+                  </button>
+                </form>
+                {message && (
+                  <p className={`text-xs ${status === "error" ? "text-red-400" : "text-white/50"}`}>
+                    {message}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Link columns */}
+            <div className="grid grid-cols-2 gap-10 sm:grid-cols-3 lg:col-span-7 lg:border-l lg:border-white/10 lg:pl-10">
+              <FooterLinkList title="Shop" links={shopLinks} />
+              <FooterLinkList title="Company" links={companyLinks} />
+              <div className="col-span-2 sm:col-span-1">
+                <FooterLinkList title="Support" links={supportLinks} />
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs text-white/30 sm:gap-6 md:justify-end">
-            <span className="cursor-pointer transition hover:text-white/60">
-              Privacy Policy
-            </span>
-            <span className="cursor-pointer transition hover:text-white/60">
-              Terms of Use
-            </span>
-            <span className="cursor-pointer transition hover:text-white/60">
-              Cookie Settings
-            </span>
+          <div className="border-t border-white/10" />
+
+          <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+            <p className="text-xs text-white/35">
+              {copyright.text || `© ${new Date().getFullYear()} ${brandName}. All rights reserved.`}
+            </p>
+
+            <div className="flex items-center gap-3">
+              {socials.map(({ platform, url }) => {
+                if (!url) return null;
+                const Icon = SOCIAL_ICONS[String(platform || "").toLowerCase()] || Globe;
+                return (
+                  <a
+                    key={`${platform}-${url}`}
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={platform}
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 text-white/50 transition-colors duration-200 hover:border-[#c9a96e]/50 hover:text-[#c9a96e]"
+                  >
+                    <Icon size={15} />
+                  </a>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 text-xs text-white/35 sm:gap-6 md:justify-end">
+              {legalLinks.map((link) => (
+                <Link key={link.path} to={link.path} className="transition-colors duration-200 hover:text-white/70">
+                  {link.name}
+                </Link>
+              ))}
+            </div>
           </div>
         </div>
       </div>

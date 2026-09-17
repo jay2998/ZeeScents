@@ -16,36 +16,9 @@ import { fetchProductBySlug } from "../features/products/productsThunks";
 import { addToCartThunk as addToCart } from "../features/cart/cartThunks";
 import { toggleWishlist } from "../features/wishlist/wishlistSlice";
 import { toggleWishlistThunk } from "../features/wishlist/wishlistThunks";
-import { openCart } from "../store/slice/Uislice";
+import { openCart, openLogin } from "../store/slice/Uislice";
 import { resolveImg } from "../utils/resolveImg";
-
-// ─── Helpers — deterministic "look real" rating/breakdown from the slug ───
-const seedFromString = (value = "") =>
-  String(value)
-    .split("")
-    .reduce((sum, char) => sum + char.charCodeAt(0), 0);
-
-const ratingFromSeed = (seed) => {
-  const rating = 4.5 + (seed % 5) / 10; // 4.5 – 4.9
-  const reviews = 80 + (seed % 40) * 7; // roughly 80 – 350
-  return { rating: Number(rating.toFixed(1)), reviews };
-};
-
-const ratingBreakdown = (seed) => {
-  const five = 62 + (seed % 15);
-  const four = 20 + (seed % 8);
-  const three = 8 + (seed % 4);
-  const two = 4 + (seed % 3);
-  const total = five + four + three + two;
-  const one = Math.max(0, 100 - total);
-  return [
-    { stars: 5, pct: five },
-    { stars: 4, pct: four },
-    { stars: 3, pct: three },
-    { stars: 2, pct: two },
-    { stars: 1, pct: one },
-  ];
-};
+import { fetchProductReviewsRequest, submitReviewRequest } from "../api/reviewsApi";
 
 // Pull a numeric value out of a formatted price string ("$49.99" → 49.99).
 const parsePrice = (value) => {
@@ -58,6 +31,21 @@ const discountPercent = (price, discount) => {
   if (!price || !discount) return null;
   const pct = Math.round(((discount - price) / discount) * 100);
   return pct > 0 ? pct : null;
+};
+
+// Real per-star breakdown, computed from the actual reviews for this
+// product rather than a fabricated distribution.
+const ratingBreakdown = (reviews) => {
+  const counts = { 5: 0, 4: 0, 3: 0, 2: 0, 1: 0 };
+  reviews.forEach((r) => {
+    const star = Math.round(r.rating);
+    if (counts[star] !== undefined) counts[star] += 1;
+  });
+  const total = reviews.length || 1;
+  return [5, 4, 3, 2, 1].map((stars) => ({
+    stars,
+    pct: Math.round((counts[stars] / total) * 100),
+  }));
 };
 
 // ─── Rating stars — amber is the one accent this page spends ─────────────
@@ -76,29 +64,47 @@ const RatingStars = ({ rating, size = 14 }) => (
   </div>
 );
 
-// ─── Write a review — email, star picker, comment ──────────────────────────
-const WriteReview = () => {
-  const [email, setEmail] = useState("");
+// ─── Write a review — star picker + comment, posted to the real backend ───
+const WriteReview = ({ productId, isAuthenticated, onSubmitted }) => {
+  const dispatch = useDispatch();
   const [comment, setComment] = useState("");
   const [selectedRating, setSelectedRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email.trim() || !comment.trim() || selectedRating === 0) return;
-    setSubmitted(true);
-    setEmail("");
-    setComment("");
-    setSelectedRating(0);
-    setTimeout(() => setSubmitted(false), 3000);
+    if (!isAuthenticated) {
+      dispatch(openLogin());
+      return;
+    }
+    if (!comment.trim() || selectedRating === 0) return;
+
+    setSubmitting(true);
+    setError("");
+    try {
+      await submitReviewRequest({ product_id: productId, rating: selectedRating, comment: comment.trim() });
+      setSubmitted(true);
+      setComment("");
+      setSelectedRating(0);
+      onSubmitted?.();
+      setTimeout(() => setSubmitted(false), 3000);
+    } catch (err) {
+      setError(err.response?.data?.message || "We couldn't submit your review. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <div className="rounded-lg bg-[#F1ECE3] p-6 sm:p-8">
-      <h3 className="font-serif text-lg text-[#000000]">Write a Review</h3>
+    <div className="rounded-lg bg-[#f8f8f8] p-6 sm:p-8">
+      <h3 className="font-display text-lg text-[#000000]">Write a Review</h3>
       <p className="mt-1 text-sm text-[#000000]/55">
-        Share what you thought — it helps other shoppers decide.
+        {isAuthenticated
+          ? "Share what you thought — it helps other shoppers decide."
+          : "Log in to write a review — only customers who've purchased this product can review it."}
       </p>
 
       <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
@@ -125,14 +131,6 @@ const WriteReview = () => {
           })}
         </div>
 
-        <input
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          placeholder="Enter your email"
-          className="h-11 w-full rounded-lg border border-[#000000]/12 bg-white px-4 text-sm text-[#000000] outline-none placeholder:text-[#000000]/35 focus:border-[#000000]/35"
-        />
-
         <textarea
           value={comment}
           onChange={(e) => setComment(e.target.value)}
@@ -141,10 +139,13 @@ const WriteReview = () => {
           className="w-full resize-none rounded-lg border border-[#000000]/12 bg-white px-4 py-3 text-sm text-[#000000] outline-none placeholder:text-[#000000]/35 focus:border-[#000000]/35"
         />
 
+        {error && <p className="text-xs text-red-600">{error}</p>}
+
         <div className="flex items-center gap-4">
           <button
             type="submit"
-            className="flex h-11 items-center justify-center gap-2 rounded-full bg-[#000000] px-6 text-sm font-medium text-white transition-colors hover:bg-[#c9a96e]"
+            disabled={submitting}
+            className="flex h-11 items-center justify-center gap-2 rounded-full bg-[#000000] px-6 text-sm font-medium text-white transition-colors hover:bg-[#c9a96e] disabled:opacity-60"
           >
             {submitted ? (
               <>
@@ -152,7 +153,7 @@ const WriteReview = () => {
               </>
             ) : (
               <>
-                <Send size={15} /> Submit Review
+                <Send size={15} /> {isAuthenticated ? (submitting ? "Submitting..." : "Submit Review") : "Log in to review"}
               </>
             )}
           </button>
@@ -165,24 +166,49 @@ const WriteReview = () => {
   );
 };
 
-// ─── Reviews section — summary and the review form, side by side ─────────
-const ReviewsSection = ({ seed, rating, reviews }) => {
-  const breakdown = ratingBreakdown(seed);
+// ─── Reviews section — real summary/list, and the review form ────────────
+const ReviewsSection = ({ productId, isAuthenticated }) => {
+  const [reviews, setReviews] = useState([]);
+  const [summary, setSummary] = useState({ avg_rating: 0, total_reviews: 0 });
+  const [loading, setLoading] = useState(true);
+
+  const load = () => {
+    setLoading(true);
+    fetchProductReviewsRequest(productId)
+      .then((res) => {
+        setReviews(res.data || []);
+        setSummary(res.summary || { avg_rating: 0, total_reviews: 0 });
+      })
+      .catch(() => {
+        setReviews([]);
+        setSummary({ avg_rating: 0, total_reviews: 0 });
+      })
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    if (productId) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productId]);
+
+  const breakdown = ratingBreakdown(reviews);
+  const rating = Number(summary.avg_rating) || 0;
+  const totalReviews = Number(summary.total_reviews) || 0;
 
   return (
     <div className="flex flex-col gap-8">
-      <h2 className="font-serif text-2xl text-[#000000] sm:text-[28px]">
-        Reviews ({reviews.toLocaleString()})
+      <h2 className="font-display text-2xl text-[#000000] sm:text-[28px]">
+        Reviews ({totalReviews.toLocaleString()})
       </h2>
 
       <div className="flex flex-col gap-8 lg:flex-row lg:items-start lg:gap-12">
         {/* Summary — left */}
         <div className="flex w-full flex-col gap-6 sm:flex-row sm:items-center sm:gap-10 lg:w-[45%] lg:flex-col lg:items-start lg:gap-6">
           <div className="flex shrink-0 flex-col items-start gap-1.5">
-            <span className="font-serif text-4xl text-[#000000]">{rating}</span>
+            <span className="font-display text-4xl text-[#000000]">{totalReviews ? rating.toFixed(1) : "—"}</span>
             <RatingStars rating={rating} size={15} />
             <span className="text-xs text-[#000000]/45">
-              Based on {reviews.toLocaleString()} reviews
+              {totalReviews ? `Based on ${totalReviews.toLocaleString()} reviews` : "No reviews yet — be the first"}
             </span>
           </div>
 
@@ -206,9 +232,29 @@ const ReviewsSection = ({ seed, rating, reviews }) => {
 
         {/* Write a review — right, alongside the summary */}
         <div className="w-full lg:w-[55%]">
-          <WriteReview />
+          <WriteReview productId={productId} isAuthenticated={isAuthenticated} onSubmitted={load} />
         </div>
       </div>
+
+      {/* Individual reviews */}
+      {!loading && reviews.length > 0 && (
+        <div className="flex flex-col divide-y divide-[#000000]/8 border-t border-[#000000]/8">
+          {reviews.map((r) => (
+            <div key={r.id} className="flex flex-col gap-1.5 py-5">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-[#000000]">
+                  {r.first_name} {r.last_name?.[0] ? `${r.last_name[0]}.` : ""}
+                </span>
+                <span className="text-xs text-[#000000]/40">
+                  {new Date(r.created_at).toLocaleDateString()}
+                </span>
+              </div>
+              <RatingStars rating={r.rating} size={13} />
+              {r.comment && <p className="text-sm text-[#000000]/70">{r.comment}</p>}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
@@ -226,6 +272,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
   const isAuthenticated = useSelector((state) => state.auth.isAuthenticated);
 
   const { currentProduct: product, loading } = useSelector((state) => state.products);
+  const [reviewSummary, setReviewSummary] = useState({ avg_rating: 0, total_reviews: 0 });
 
   const handleToggleWishlist = () => {
     if (!isAuthenticated) {
@@ -235,6 +282,14 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
     }
     dispatch(toggleWishlistThunk({ productId: product.id, slug: product.slug, isWishlisted }));
   };
+
+  useEffect(() => {
+    if (product?.id) {
+      fetchProductReviewsRequest(product.id)
+        .then((res) => setReviewSummary(res.summary || { avg_rating: 0, total_reviews: 0 }))
+        .catch(() => setReviewSummary({ avg_rating: 0, total_reviews: 0 }));
+    }
+  }, [product?.id]);
 
   useEffect(() => {
     if (slug) dispatch(fetchProductBySlug(slug));
@@ -251,7 +306,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
   if (!product) {
     return (
       <section className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-white text-center">
-        <p className="font-serif text-lg text-[#000000]">Product not found</p>
+        <p className="font-display text-lg text-[#000000]">Product not found</p>
         <Link to={breadcrumbBase} className="text-sm text-[#000000]/60 underline">
           Back to shop
         </Link>
@@ -264,8 +319,8 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
   const discount = product.discount ? parsePrice(product.discount) : null;
   const savePct = discountPercent(price, discount);
 
-  const seed = seedFromString(product.slug || slug || product.id);
-  const { rating, reviews } = ratingFromSeed(seed);
+  const rating = Number(reviewSummary.avg_rating) || 0;
+  const totalReviews = Number(reviewSummary.total_reviews) || 0;
 
   const handleQuantity = (delta) =>
     setQuantity((prev) => Math.min(10, Math.max(1, prev + delta)));
@@ -278,8 +333,8 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
   };
 
   return (
-    <section className="min-h-screen bg-white pt-24 sm:pt-28 md:pt-32">
-      <div className="mx-auto max-w-[1200px] px-5 pb-8 sm:pb-10">
+    <section className="page-section min-h-screen bg-white">
+      <div className="page-inner">
         {/* Breadcrumb */}
         <div className="mb-6 flex flex-wrap items-center gap-1.5 text-[13px] text-[#000000]/45">
           <Link to="/" className="transition-colors hover:text-[#000000]">
@@ -302,7 +357,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
         <div className="flex flex-col gap-10 lg:flex-row lg:gap-12">
           {/* ─── LEFT: Image Gallery ──────────────────────────────────── */}
           <div className="flex w-full flex-col gap-3 lg:sticky lg:top-28 lg:w-[42%] lg:self-start">
-            <div className="relative mx-auto aspect-[5/4] w-full max-w-[420px] overflow-hidden rounded-lg bg-[#F1ECE3] lg:max-w-none">
+            <div className="relative mx-auto aspect-[4/3.2] w-full overflow-hidden rounded-2xl bg-[#ededed] lg:max-w-none">
               <img
                 src={images[activeImage]}
                 alt={product.name}
@@ -344,15 +399,15 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
           {/* ─── RIGHT: Product Details ───────────────────────────────── */}
           <div className="flex w-full flex-col gap-5 lg:w-[58%]">
             <div className="flex flex-col gap-3">
-              <h1 className="font-serif text-[clamp(1.9rem,3.6vw,2.75rem)] leading-[1.1] text-[#000000]">
+              <h1 className="font-display text-[clamp(2rem,4vw,3.25rem)] font-medium leading-[1.1] tracking-tight text-[#000000]">
                 {product.name}
               </h1>
 
               <div className="flex items-center gap-2.5">
                 <RatingStars rating={rating} />
-                <span className="text-sm font-medium text-[#000000]">{rating}</span>
+                <span className="text-sm font-medium text-[#000000]">{totalReviews ? rating.toFixed(1) : "—"}</span>
                 <span className="text-sm text-[#000000]/40">
-                  ({reviews.toLocaleString()} reviews)
+                  {totalReviews ? `(${totalReviews.toLocaleString()} reviews)` : "(No reviews yet)"}
                 </span>
               </div>
             </div>
@@ -368,7 +423,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
                 </span>
               )}
               {savePct && (
-                <span className="rounded-full bg-[#F1ECE3] px-2.5 py-1 text-xs font-semibold text-[#c9a96e]">
+                <span className="rounded-full bg-[#eeeeee] px-2.5 py-1 text-xs font-semibold text-[#c9a96e]">
                   Save {savePct}%
                 </span>
               )}
@@ -447,7 +502,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
             {/* Description */}
             {product.description && (
               <div className="flex flex-col gap-2">
-                <h3 className="font-serif text-lg text-[#000000]">Description</h3>
+                <h3 className="font-display text-lg text-[#000000]">Description</h3>
                 <p className="text-sm leading-relaxed text-[#000000]/65">
                   {product.description}
                 </p>
@@ -456,7 +511,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
 
             {/* Specifications */}
             <div className="flex flex-col gap-3">
-              <h3 className="font-serif text-lg text-[#000000]">Specifications</h3>
+              <h3 className="font-display text-lg text-[#000000]">Specifications</h3>
               <dl className="flex flex-col gap-2.5">
                 {product.material && (
                   <div className="flex items-center justify-between border-b border-[#000000]/8 pb-2">
@@ -489,7 +544,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
 
         {/* ─── Reviews (full width, own breathing room) ────────────────── */}
         <div className="mt-16 border-t border-[#000000]/10 pt-14 sm:mt-20 sm:pt-16">
-          <ReviewsSection seed={seed} rating={rating} reviews={reviews} />
+          <ReviewsSection productId={product.id} isAuthenticated={isAuthenticated} />
         </div>
       </div>
     </section>

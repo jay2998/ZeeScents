@@ -10,3 +10,39 @@
 }
 
 html { font-family: "Poppins", ui-sans-serif, system-ui, sans-serif; }
+
+/* Shared storefront grid — matches Home (navbar / hero / sections / footer). */
+@utility page-x {
+  padding-inline: 1rem;
+  @media (width >= 40rem) { padding-inline: 1.5rem; }
+  @media (width >= 48rem) { padding-inline: 2.5rem; }
+  @media (width >= 64rem) { padding-inline: 4rem; }
+  @media (width >= 80rem) { padding-inline: 5rem; }
+}
+
+@utility page-y {
+  padding-block: 3rem;
+  @media (width >= 40rem) { padding-block: 4rem; }
+  @media (width >= 48rem) { padding-block: 5rem; }
+}
+
+@utility page-inner {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 80rem;
+}
+
+@utility page-section {
+  padding-inline: 1rem;
+  padding-block: 3rem;
+  @media (width >= 40rem) {
+    padding-inline: 1.5rem;
+    padding-block: 4rem;
+  }
+  @media (width >= 48rem) {
+    padding-inline: 2.5rem;
+    padding-block: 5rem;
+  }
+  @media (width >= 64rem) { padding-inline: 4rem; }
+  @media (width >= 80rem) { padding-inline: 5rem; }
+}

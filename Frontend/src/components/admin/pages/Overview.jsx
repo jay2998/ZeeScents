@@ -8,6 +8,7 @@ import { Button } from "../components/ui/Button";
 import { useAdminResource } from "../hooks/useAdminResource";
 import { getOverview } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
+import { resolveImg } from "../../../utils/resolveImg";
 
 export const Overview = () => {
   const navigate = useNavigate();
@@ -15,7 +16,9 @@ export const Overview = () => {
   const orders = data?.orders || [];
   const revenue = orders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
   const trend = data?.salesTrend || [];
-  const maxTrend = Math.max(...trend, 1);
+  const trendValues = trend.map((point) => Number(point.revenue || 0));
+  const maxTrend = Math.max(...trendValues, 1);
+  const topProducts = data?.topProducts || [];
 
   return (
     <div>
@@ -42,19 +45,23 @@ export const Overview = () => {
           <div className="mb-6 flex items-center justify-between">
             <div>
               <h2 className="zs-display text-lg font-bold text-zs-charcoal">Sales trend</h2>
-              <p className="text-xs text-zs-charcoal/45">Last 12 months · placeholder data</p>
+              <p className="text-xs text-zs-charcoal/45">Last 30 days</p>
             </div>
-            {/* TODO(backend): swap for a real chart (e.g. recharts) once a sales-by-month endpoint exists. */}
           </div>
-          <div className="flex h-44 items-end gap-2.5">
-            {trend.map((v, i) => (
-              <div
-                key={i}
-                className="flex-1 rounded-t-xl bg-zs-primary/85 transition-all hover:bg-zs-primary"
-                style={{ height: `${(v / maxTrend) * 100}%` }}
-              />
-            ))}
-          </div>
+          {!loading && trend.length === 0 ? (
+            <p className="flex h-44 items-center justify-center text-sm text-zs-charcoal/40">No sales in this period yet.</p>
+          ) : (
+            <div className="flex h-44 items-end gap-2.5">
+              {trend.map((point, i) => (
+                <div
+                  key={point.date || i}
+                  title={`${point.date}: ${formatPrice(point.revenue)} (${point.orders} orders)`}
+                  className="flex-1 rounded-t-xl bg-zs-primary/85 transition-all hover:bg-zs-primary"
+                  style={{ height: `${(Number(point.revenue || 0) / maxTrend) * 100}%` }}
+                />
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="rounded-3xl border border-zs-beigeLine bg-white p-6 shadow-sm lg:col-span-2">
@@ -67,6 +74,30 @@ export const Overview = () => {
           </div>
         </section>
       </div>
+
+      <section className="mt-6 rounded-3xl border border-zs-beigeLine bg-white p-6 shadow-sm">
+        <h2 className="zs-display mb-4 text-lg font-bold text-zs-charcoal">Top products</h2>
+        {!loading && topProducts.length === 0 ? (
+          <p className="text-sm text-zs-charcoal/40">No sales yet.</p>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {topProducts.map((product) => (
+              <div key={product.id} className="flex items-center gap-3.5 rounded-2xl border border-zs-beigeLine px-3.5 py-3">
+                <span className="h-11 w-11 flex-shrink-0 overflow-hidden rounded-xl bg-zs-beige">
+                  {product.image_url ? (
+                    <img src={resolveImg(product.image_url)} alt={product.name} className="h-full w-full object-cover" />
+                  ) : null}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-zs-charcoal">{product.name}</p>
+                  <p className="text-xs text-zs-charcoal/45">{product.units_sold} units sold</p>
+                </div>
+                <p className="flex-shrink-0 text-sm font-semibold text-zs-charcoal">{formatPrice(product.revenue)}</p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="mt-6">
         <div className="mb-4 flex items-center justify-between">

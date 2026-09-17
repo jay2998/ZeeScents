@@ -7,12 +7,12 @@ const blog3 = "https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto
 
 const BlogSection = () => {
   return ( 
-    <section className="bg-[#f8f8f8] px-4 sm:px-6 md:px-10 lg:px-16 xl:px-20 py-12 sm:py-16 md:py-20 flex w-full flex-col gap-10">
-      
+    <section className="page-section flex w-full flex-col gap-10 bg-[#f8f8f8]">
+      <div className="page-inner flex flex-col gap-10">
       <SectionHeader
   badge="ZeeScents Journal"
   icon={<Handshake size={13} />}
-  heading={<>Explore your <br /> fragrance journey</>}
+  heading="Explore your fragrance journey"
   ctaLabel="Read all blogs"
   ctaLink="/blog"
 />
@@ -98,6 +98,7 @@ Understanding fragrance notes
           </div>
         </div>
 
+      </div>
       </div>
       </div>
 

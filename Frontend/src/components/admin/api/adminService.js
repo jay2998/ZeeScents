@@ -7,11 +7,20 @@ const mapProduct = (product) => ({ ...product, stock: Number(product.stock_quant
 const mapPromotion = (promo) => ({ ...promo, type: promo.discount_type, value: Number(promo.discount_value), usage: Number(promo.used_count), status: promo.is_active ? "active" : "inactive", expires_at: promo.expires_at ? String(promo.expires_at).slice(0, 10) : "—" });
 
 export async function getOverview() {
-  const [overview, orders, products, customers, payments] = await Promise.all([
+  const [overview, orders, products, customers, payments, salesTrend, topProducts] = await Promise.all([
     data(apiClient.get("/admin/overview")), getOrders(), getProducts(), getCustomers(), getPayments(),
+    getSalesTrend(), getTopProducts(),
   ]);
-  return { ...overview, orders, products, customers, payments, salesTrend: [] };
+  return { ...overview, orders, products, customers, payments, salesTrend, topProducts };
 }
+
+export async function getSalesTrend(days = 30) { return data(apiClient.get("/admin/sales-trend", { params: { days } })); }
+export async function getTopProducts(limit = 5) { return data(apiClient.get("/admin/top-products", { params: { limit } })); }
+
+// Lightweight — just the overview stats (includes lowStock), without the
+// orders/products/customers/payments fan-out getOverview() does. Used by
+// the Topbar notification bell, which only needs the count.
+export async function getOverviewStats() { return data(apiClient.get("/admin/overview")); }
 
 export async function getProducts() { return (await data(apiClient.get("/products/admin/all"))).map(mapProduct); }
 export async function saveProduct(product) {
@@ -80,7 +89,20 @@ export async function getPayments() { return data(apiClient.get("/payments/admin
 export async function verifyPayment(id, approve) { return data(apiClient.patch(`/payments/admin/${id}/verify`, { approve })); }
 
 const defaultSettings = { store: { name: "ZeeScents", supportEmail: "", phone: "", address: "" }, shipping: { flatRate: 200, freeThreshold: 0, codEnabled: true }, tax: { taxPercent: 0, taxInclusive: true }, notifications: { orderEmails: true, lowStockAlerts: true, marketingEmails: false }, payment: { jazzcash: { number: "", name: "" }, easypaisa: { number: "", name: "" } } };
-export async function getSettings() { return { ...defaultSettings, ...(await data(apiClient.get("/admin/settings"))) }; }
+// One level deeper than a plain spread — a section (or a nested key within
+// it, like payment.jazzcash) saved in an earlier/partial shape shouldn't
+// wipe out the rest of that section's defaults and crash the form.
+const mergeDeep = (defaults, stored) => {
+  if (Array.isArray(defaults) || typeof defaults !== "object" || defaults === null) {
+    return stored !== undefined ? stored : defaults;
+  }
+  const result = { ...defaults };
+  for (const key of Object.keys(defaults)) {
+    result[key] = mergeDeep(defaults[key], stored?.[key]);
+  }
+  return result;
+};
+export async function getSettings() { return mergeDeep(defaultSettings, await data(apiClient.get("/admin/settings"))); }
 export async function saveSettings(section, values) { return data(apiClient.put(`/admin/settings/${section}`, values)); }
 
 // CMS

@@ -54,7 +54,7 @@ const StyleCard = ({ card }) => {
   {features.map(({ icon: Icon, content }, index) => (
     <span
       key={index}
-      className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#f0f0f0] px-2.5 py-1 text-[12px] font-semibold text-black/90 sm:text-[13px]"
+      className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#eeeeee] px-2.5 py-1 text-[12px] font-semibold text-black/90 sm:text-[13px]"
     >
       <Icon size={12} />
       {content}
