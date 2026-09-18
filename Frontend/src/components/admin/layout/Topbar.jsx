@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Menu, Bell, LogOut, HelpCircle, Moon, Sun } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Menu, Bell, LogOut, Moon, Sun } from "lucide-react";
 import { getOverviewStats } from "../api/adminService";
 
 export const Topbar = ({ user, onOpenDrawer, onLogout, isDarkMode, onToggleTheme }) => {
   const name = [user?.first_name || user?.firstName, user?.last_name || user?.lastName].filter(Boolean).join(" ") || "Administrator";
   const initials = name.split(" ").map((part) => part[0]).join("").slice(0, 2).toUpperCase();
 
+  const navigate = useNavigate();
   const [lowStock, setLowStock] = useState(0);
   useEffect(() => {
     let cancelled = false;
@@ -35,14 +37,8 @@ export const Topbar = ({ user, onOpenDrawer, onLogout, isDarkMode, onToggleTheme
         >
           {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
         </button>
-        <a
-          href="mailto:support@zeescents.com?subject=Admin%20help"
-          aria-label="Help"
-          className="rounded-full p-2.5 text-zs-charcoal/60 transition-colors hover:bg-zs-beige hover:text-zs-charcoal"
-        >
-          <HelpCircle size={17} />
-        </a>
         <button
+          onClick={() => navigate("notifications")}
           aria-label={lowStock > 0 ? `${lowStock} products low on stock` : "Notifications"}
           title={lowStock > 0 ? `${lowStock} product${lowStock === 1 ? "" : "s"} low on stock` : "No new notifications"}
           className="relative rounded-full p-2.5 text-zs-charcoal/60 transition-colors hover:bg-zs-beige hover:text-zs-charcoal"

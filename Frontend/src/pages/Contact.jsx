@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useSelector } from "react-redux";
 import HeroSection from "../components/sections/HeroSection";
-import contactSide from "../assets/contactSide.avif";
 import { Mail, MapPin, Phone, Send } from "lucide-react";
 import { BsFacebook, BsInstagram, BsTwitter } from "react-icons/bs";
 import { getCmsSection } from "../utils/cms";
@@ -79,10 +78,10 @@ const Contact = () => {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-10">
             <div className="relative min-h-[420px] overflow-hidden rounded-[24px] sm:min-h-[520px] lg:min-h-[640px]">
               <img
-                src={contactSide}
-                alt="Get in touch with ZeeScents"
-                className="absolute inset-0 h-full w-full object-cover"
-              />
+  src={resolveImg(info.image)}
+  alt={info.imageAlt || "Get in touch with ZeeScents"}
+  className="absolute inset-0 h-full w-full object-cover"
+/>
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/5" />
 
               <div className="absolute left-4 top-4 z-10 flex flex-col items-center sm:left-6 sm:top-6">

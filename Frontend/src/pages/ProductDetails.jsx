@@ -99,8 +99,8 @@ const WriteReview = ({ productId, isAuthenticated, onSubmitted }) => {
   };
 
   return (
-    <div className="rounded-lg bg-[#f8f8f8] p-6 sm:p-8">
-      <h3 className="font-display text-lg text-[#000000]">Write a Review</h3>
+    <div className="rounded-lg bg-[#F1ECE3] p-6 sm:p-8">
+      <h3 className="font-serif text-lg text-[#000000]">Write a Review</h3>
       <p className="mt-1 text-sm text-[#000000]/55">
         {isAuthenticated
           ? "Share what you thought — it helps other shoppers decide."
@@ -197,7 +197,7 @@ const ReviewsSection = ({ productId, isAuthenticated }) => {
 
   return (
     <div className="flex flex-col gap-8">
-      <h2 className="font-display text-2xl text-[#000000] sm:text-[28px]">
+      <h2 className="font-serif text-2xl text-[#000000] sm:text-[28px]">
         Reviews ({totalReviews.toLocaleString()})
       </h2>
 
@@ -205,7 +205,7 @@ const ReviewsSection = ({ productId, isAuthenticated }) => {
         {/* Summary — left */}
         <div className="flex w-full flex-col gap-6 sm:flex-row sm:items-center sm:gap-10 lg:w-[45%] lg:flex-col lg:items-start lg:gap-6">
           <div className="flex shrink-0 flex-col items-start gap-1.5">
-            <span className="font-display text-4xl text-[#000000]">{totalReviews ? rating.toFixed(1) : "—"}</span>
+            <span className="font-serif text-4xl text-[#000000]">{totalReviews ? rating.toFixed(1) : "—"}</span>
             <RatingStars rating={rating} size={15} />
             <span className="text-xs text-[#000000]/45">
               {totalReviews ? `Based on ${totalReviews.toLocaleString()} reviews` : "No reviews yet — be the first"}
@@ -293,6 +293,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
 
   useEffect(() => {
     if (slug) dispatch(fetchProductBySlug(slug));
+    setActiveImage(0);
   }, [dispatch, slug]);
 
   if (loading) {
@@ -306,7 +307,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
   if (!product) {
     return (
       <section className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-white text-center">
-        <p className="font-display text-lg text-[#000000]">Product not found</p>
+        <p className="font-serif text-lg text-[#000000]">Product not found</p>
         <Link to={breadcrumbBase} className="text-sm text-[#000000]/60 underline">
           Back to shop
         </Link>
@@ -314,7 +315,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
     );
   }
 
-    const images = [resolveImg(product.image_url), resolveImg(product.image_url)].filter(Boolean);
+    const images = (product.images?.length ? product.images : [product.image_url]).map(resolveImg).filter(Boolean);
   const price = parsePrice(product.price);
   const discount = product.discount ? parsePrice(product.discount) : null;
   const savePct = discountPercent(price, discount);
@@ -333,8 +334,8 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
   };
 
   return (
-    <section className="page-section min-h-screen bg-white">
-      <div className="page-inner">
+    <section className="min-h-screen bg-white pt-24 sm:pt-28 md:pt-32">
+      <div className="mx-auto max-w-[1200px] px-5 pb-8 sm:pb-10">
         {/* Breadcrumb */}
         <div className="mb-6 flex flex-wrap items-center gap-1.5 text-[13px] text-[#000000]/45">
           <Link to="/" className="transition-colors hover:text-[#000000]">
@@ -357,7 +358,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
         <div className="flex flex-col gap-10 lg:flex-row lg:gap-12">
           {/* ─── LEFT: Image Gallery ──────────────────────────────────── */}
           <div className="flex w-full flex-col gap-3 lg:sticky lg:top-28 lg:w-[42%] lg:self-start">
-            <div className="relative mx-auto aspect-[4/3.2] w-full overflow-hidden rounded-2xl bg-[#ededed] lg:max-w-none">
+            <div className="relative mx-auto aspect-[5/4] w-full max-w-[420px] overflow-hidden rounded-lg bg-[#F1ECE3] lg:max-w-none">
               <img
                 src={images[activeImage]}
                 alt={product.name}
@@ -399,7 +400,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
           {/* ─── RIGHT: Product Details ───────────────────────────────── */}
           <div className="flex w-full flex-col gap-5 lg:w-[58%]">
             <div className="flex flex-col gap-3">
-              <h1 className="font-display text-[clamp(2rem,4vw,3.25rem)] font-medium leading-[1.1] tracking-tight text-[#000000]">
+              <h1 className="font-serif text-[clamp(1.9rem,3.6vw,2.75rem)] leading-[1.1] text-[#000000]">
                 {product.name}
               </h1>
 
@@ -423,7 +424,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
                 </span>
               )}
               {savePct && (
-                <span className="rounded-full bg-[#eeeeee] px-2.5 py-1 text-xs font-semibold text-[#c9a96e]">
+                <span className="rounded-full bg-[#F1ECE3] px-2.5 py-1 text-xs font-semibold text-[#c9a96e]">
                   Save {savePct}%
                 </span>
               )}
@@ -502,7 +503,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
             {/* Description */}
             {product.description && (
               <div className="flex flex-col gap-2">
-                <h3 className="font-display text-lg text-[#000000]">Description</h3>
+                <h3 className="font-serif text-lg text-[#000000]">Description</h3>
                 <p className="text-sm leading-relaxed text-[#000000]/65">
                   {product.description}
                 </p>
@@ -511,7 +512,7 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
 
             {/* Specifications */}
             <div className="flex flex-col gap-3">
-              <h3 className="font-display text-lg text-[#000000]">Specifications</h3>
+              <h3 className="font-serif text-lg text-[#000000]">Specifications</h3>
               <dl className="flex flex-col gap-2.5">
                 {product.material && (
                   <div className="flex items-center justify-between border-b border-[#000000]/8 pb-2">

@@ -37,7 +37,7 @@ export const DataTable = ({ columns, rows, loading, error, onRetry, emptyTitle =
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-left text-sm">
           <thead>
-            <tr className="border-b border-zs-beigeLine bg-zs-beige/40">
+            <tr className="border-b border-zs-beigeLine">
               {columns.map((c) => (
                 <th key={c.key} className={"px-5 py-3.5 text-xs font-medium uppercase tracking-wide text-zs-charcoal/50 " + (c.className || "")}>
                   {c.label}
@@ -50,7 +50,7 @@ export const DataTable = ({ columns, rows, loading, error, onRetry, emptyTitle =
               <tr
                 key={row.id}
                 onClick={() => onRowClick?.(row)}
-                className={"border-b border-zs-beigeLine/70 last:border-0 " + (onRowClick ? "cursor-pointer hover:bg-zs-beige/30" : "")}
+                className={onRowClick ? "cursor-pointer hover:bg-zs-beige/30" : ""}
               >
                 {columns.map((c) => (
                   <td key={c.key} className={"px-5 py-4 align-middle text-zs-charcoal " + (c.className || "")}>

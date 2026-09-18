@@ -14,8 +14,8 @@ router.get("/", ProductController.getPublicProducts);
 // ADMIN ROUTES
 // ========================================
 router.get("/admin/all", requireAuth, requireAdmin, ProductController.getAllAdminProducts);
-router.post("/", requireAuth, requireAdmin, upload.single("image"), ProductController.create);
-router.put("/:id", requireAuth, requireAdmin, upload.single("image"), ProductController.update);
+router.post("/", requireAuth, requireAdmin, upload.array("images", 5), ProductController.create);
+router.put("/:id", requireAuth, requireAdmin, upload.array("images", 5), ProductController.update);
 router.delete("/:id", requireAuth, requireAdmin, ProductController.delete);
 
 // ========================================

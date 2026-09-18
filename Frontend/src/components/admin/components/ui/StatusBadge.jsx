@@ -19,6 +19,9 @@ const STYLES = {
   // reviews
   approved: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   flagged: "bg-red-50 text-red-700 ring-red-200",
+  // promotions
+  inactive: "bg-zinc-100 text-zinc-600 ring-zinc-200",
+  expired: "bg-zinc-100 text-zinc-500 ring-zinc-200",
   // payment methods
   cod: "bg-zs-beige text-zs-charcoal ring-zs-beigeLine",
   jazzcash: "bg-orange-50 text-orange-700 ring-orange-200",

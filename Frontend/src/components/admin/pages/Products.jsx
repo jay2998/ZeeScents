@@ -116,18 +116,21 @@ export const Products = () => {
 
   const submit = async (e) => {
   e.preventDefault();
+  if (!modal.form.images.length) {
+    push("Add at least one product image.", "error");
+    return;
+  }
   setSaving(true);
   try {
     const { images, ...rest } = modal.form;
-    const cover = images.find((img) => img.isCover) || images[0];
 
     const productToSave = {
       ...rest,
       price: Number(rest.price),
       stock: Number(rest.stock),
-      // adminService.saveProduct reads these two directly:
-      image: cover?.file instanceof File ? cover.file : undefined,
-      image_url: cover?.file ? undefined : cover?.url,
+      // adminService.saveProduct builds the multipart upload (cover +
+      // gallery) directly from this list.
+      images,
     };
 
     const saved = await saveProduct(productToSave);

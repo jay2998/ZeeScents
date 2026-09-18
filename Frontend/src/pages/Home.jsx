@@ -16,7 +16,9 @@ const Home = () => {
     collections: CollectionSection,
     reviews: ReviewSection,
   };
-
+// console.log("HERO:", hero);
+// console.log("HERO IMAGE:", hero.image);
+// console.log("RESOLVED:", resolveImg(hero.image));
   return (
     <>
       {hero.isVisible && <HeroSection

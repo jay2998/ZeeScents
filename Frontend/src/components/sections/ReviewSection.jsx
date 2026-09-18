@@ -13,11 +13,11 @@ import review32 from "../../assets/review-04.svg";
 import review42 from "../../assets/review-05.svg";
 
 const REVIEWS = [
-  { avatar: review01, logo: review02, name: "James Carter", role: "Creative Director", text: "The premium quality of the men's collection is truly unmatched lately. The fabrics feel incredibly premium and soft. This specific tailored fit is perfect for my busy office. A very sharp look. I love it every day.", bold: ["The fabrics feel incredibly premium and soft.", "A very sharp look."], rating: 4.9, reviewCount: 1 },
-  { avatar: review11, logo: review12, name: "Sofia Mendes", role: "Fashion Blogger", text: "I am obsessed with the elegant modern daily wear. The tailoring is exceptionally modern and sharp. Every piece feels curated for my professional life. Beautiful and versatile style. Truly great quality.", bold: ["The tailoring is exceptionally modern and sharp.", "Every piece feels curated for my professional life."], rating: 4.8, reviewCount: 5 },
-  { avatar: review21, logo: review22, name: "Liam Brooks", role: "Photographer", text: "Finding clothes that last through many washes is hard. These pieces are exceptionally durable and strong. They hold their deep color and original shape. Very reliable brand.", bold: ["These pieces are exceptionally durable and strong.", "A great weekend choice."], rating: 4.9, reviewCount: 10 },
-  { avatar: review31, logo: review32, name: "Aisha Noor", role: "Art Director", text: "The children's line is a lifesaver for growing kids. The styles are fresh and very cool. It handles every playground adventure with total ease. Soft and gentle fabric. Best for kids.", bold: ["The styles are fresh and very cool.", "Soft and gentle fabric."], rating: 4.9, reviewCount: 8 },
-  { avatar: review41, logo: review42, name: "Marcus Lee", role: "Architect", text: "I appreciate the structured design of the new coats. The silhouette is professional and very clean. It provides a sophisticated look for my meetings. A true staple piece. Highly recommend this.", bold: ["The silhouette is professional and very clean.", "A true staple piece."], rating: 4.8, reviewCount: 25 },
+  { avatar: review01, logo: review02, name: "Hania Farooq", role: "Fragrance Enthusiast", text: "Noir Oud has become my signature scent. The projection is incredible and the smoky oud settles into something warm and refined by evening. Compliments every single time I wear it.", bold: ["The projection is incredible", "Compliments every single time"], rating: 4.9, reviewCount: 1 },
+  { avatar: review11, logo: review12, name: "Zara Malik", role: "Beauty Blogger", text: "Citrus Bloom is exactly what I look for in a daytime perfume. Fresh, clean and it lasts well past lunch without turning sharp. My go-to for the office now.", bold: ["Fresh, clean and it lasts well past lunch"], rating: 4.8, reviewCount: 5 },
+  { avatar: review21, logo: review22, name: "Bilal Ahmed", role: "Perfume Collector", text: "Velvet Rose Extrait is easily one of the most well-balanced rose fragrances I own. The saffron and vanilla dry-down is luxurious without being heavy. Bottle design is beautiful too.", bold: ["one of the most well-balanced rose fragrances", "Bottle design is beautiful too"], rating: 4.9, reviewCount: 10 },
+  { avatar: review31, logo: review32, name: "Areeba Khan", role: "Content Creator", text: "Amber Santal is my cold-weather staple. The sandalwood and cardamom combination feels cozy and expensive at the same time. Longevity is genuinely 8+ hours on my skin.", bold: ["feels cozy and expensive at the same time", "Longevity is genuinely 8+ hours"], rating: 4.9, reviewCount: 8 },
+  { avatar: review41, logo: review42, name: "Usman Tariq", role: "Regular Customer", text: "Ordered White Musk after seeing it recommended for everyday wear and it did not disappoint. Light, skin-close, and the pear top note is a lovely surprise. Fast delivery as well.", bold: ["Light, skin-close", "Fast delivery as well"], rating: 4.8, reviewCount: 25 },
 ];
 
 const highlightText = (text, boldPhrases = []) => {
@@ -49,7 +49,7 @@ const ReviewSection = () => {
 
           <p className="max-w-2xl text-sm leading-relaxed text-black/50 sm:text-base">
             Experience the difference through the words of customers who value
-            premium fabrics and timeless design.
+            long-lasting, finely composed fragrances.
           </p>
         </div>
 

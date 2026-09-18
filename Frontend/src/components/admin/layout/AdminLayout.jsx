@@ -7,7 +7,6 @@ import { Topbar } from "./Topbar";
 import { ToastProvider } from "../components/ui/Toast";
 import "../admin-theme.css";
 
-// TODO(backend): wire onLogout to your real auth logout action/thunk, then redirect to /login.
 export const AdminLayout = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);

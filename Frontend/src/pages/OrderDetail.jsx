@@ -4,6 +4,7 @@ import { CheckCircle2, PackageCheck, Truck, ClipboardList, XCircle } from "lucid
 import { formatPrice } from "../utils/price";
 import { OrderTimeline } from "../components/OrderTimeline";
 import PageHeader from "../components/layout/PageHeader";
+import { resolveImg } from "../utils/resolveImg";
 
 // Matches the backend's real order status enum (see 002_orders_payments.sql:
 // pending | processing | shipped | delivered | cancelled). The old version
@@ -175,7 +176,11 @@ const OrderDetail = () => {
           <div className="flex flex-col gap-4 border-b border-black/10 pb-4">
             {order.items.map((item) => (
               <div key={`${item.id}-${item.size ?? ""}`} className="flex items-center gap-4">
-                <img src={item.image} alt={item.title} className="h-16 w-14 rounded-lg object-cover" />
+                <img
+  src={resolveImg(item.image)}
+  alt={item.title}
+  className="h-16 w-14 rounded-lg object-cover"
+/>
                 <div className="flex flex-1 items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-black">{item.title}</p>

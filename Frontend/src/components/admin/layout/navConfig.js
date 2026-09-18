@@ -1,10 +1,13 @@
-import { BarChart3, ShoppingBag, Package, Tags, Users, Percent, Star, CreditCard, Settings, LayoutTemplate } from "lucide-react";
+import { BarChart3, Bell, ShoppingBag, Package, Tags, Users, Percent, Star, CreditCard, Settings, LayoutTemplate } from "lucide-react";
 
 // Paths are relative to the /adminDashboard root route.
 export const NAV_SECTIONS = [
   {
     label: "Overview",
-    items: [{ to: "", label: "Dashboard", icon: BarChart3, end: true }],
+    items: [
+      { to: "", label: "Dashboard", icon: BarChart3, end: true },
+      
+    ],
   },
   {
     label: "Catalog",
@@ -32,6 +35,9 @@ export const NAV_SECTIONS = [
   },
   {
     label: "Configuration",
-    items: [{ to: "settings", label: "Settings", icon: Settings }],
+    items: [{ to: "settings", label: "Settings", icon: Settings },
+      { to: "notifications", label: "Notifications", icon: Bell },
+    ],
+    
   },
 ];

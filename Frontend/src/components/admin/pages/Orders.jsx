@@ -10,6 +10,7 @@ import { useAdminResource } from "../hooks/useAdminResource";
 import { useToast } from "../components/ui/Toast";
 import { getOrders, getOrderItems, updateOrderStatus } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
+import { resolveImg } from "../../../utils/resolveImg";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
@@ -36,6 +37,8 @@ export const Orders = () => {
       return matchesQuery && matchesStatus;
     });
   }, [orders, query, status]);
+
+  const totalAmount = useMemo(() => filtered.reduce((sum, o) => sum + Number(o.total_amount || 0), 0), [filtered]);
 
   useEffect(() => {
     if (!selected) return;
@@ -96,6 +99,17 @@ export const Orders = () => {
         ]}
       />
 
+      {!loading && !error && filtered.length > 0 && (
+        <div className="mt-3 flex items-center justify-between rounded-2xl border border-zs-beigeLine bg-white px-5 py-3.5 text-sm">
+          <span className="text-zs-charcoal/60">
+            {filtered.length} order{filtered.length === 1 ? "" : "s"}
+          </span>
+          <span className="font-medium text-zs-charcoal">
+            Total: <b className="zs-display">{formatPrice(totalAmount)}</b>
+          </span>
+        </div>
+      )}
+
       {/* Order detail drawer */}
       {selected && (
         <div className="fixed inset-0 z-50 flex justify-end bg-zs-charcoal/40" role="presentation" onMouseDown={(e) => e.target === e.currentTarget && setSelected(null)}>
@@ -134,7 +148,7 @@ export const Orders = () => {
                   <div key={it.id} className="flex items-center gap-3 p-3.5 text-sm">
                     <div className="h-10 w-10 shrink-0 overflow-hidden rounded border border-zs-beigeLine bg-zs-beige/50">
                       {it.image_url ? (
-                        <img src={it.image_url.startsWith('http') ? it.image_url : it.image_url.startsWith('/uploads') ? `http://localhost:5000${it.image_url}` : it.image_url} alt={it.name} className="h-full w-full object-cover" />
+                        <img src={resolveImg(it.image_url)} alt={it.name} className="h-full w-full object-cover" />
                       ) : (
                         <div className="h-full w-full bg-zs-beigeLine/30" />
                       )}

@@ -8,6 +8,7 @@ import { resolveImg } from "../utils/resolveImg";
 import apiClient from "../api/apiClient";
 
 const ALL_PRODUCTS_LABEL = "All Products";
+const fallbackHeroImage = "https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=2200&q=90";
 
 const TRUST = [
   { icon: <Truck size={22} strokeWidth={1.5} />, title: "Free Shipping", desc: "On orders over 5,000 PKR" },
@@ -42,7 +43,7 @@ const Shops = () => {
   // Content editable from the admin Website Editor -> Shop / Catalog page
   const header = getCmsSection(pages, "shop", "header") || {};
   const promos = getCmsSection(pages, "shop", "promos") || {};
-  const heroImage = resolveImg(header.image);
+  const heroImage = resolveImg(header.image) || fallbackHeroImage;
 
   const filtered = ALL_PRODUCTS.filter((product) => {
     const categoryName = product.category_name || product.category || "";

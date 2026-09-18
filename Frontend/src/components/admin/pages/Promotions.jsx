@@ -25,7 +25,7 @@ export const Promotions = () => {
     setSaving(true);
     try {
       const payload = { ...modal.form, value: Number(modal.form.value) };
-      const saved = await savePromotion(payload); // TODO(backend): POST/PATCH /admin/promotions
+      const saved = await savePromotion(payload);
       setData((prev) => {
         const exists = prev?.some((p) => p.id === saved.id);
         return exists ? prev.map((p) => (p.id === saved.id ? { ...p, ...saved } : p)) : [{ usage: 0, ...saved }, ...(prev || [])];
@@ -41,7 +41,7 @@ export const Promotions = () => {
 
   const confirmDelete = async () => {
     try {
-      await deletePromotion(pendingDelete.id); // TODO(backend): DELETE /admin/promotions/:id
+      await deletePromotion(pendingDelete.id);
       setData((prev) => prev.filter((p) => p.id !== pendingDelete.id));
       push("Promotion removed.", "success");
     } catch {
@@ -110,10 +110,10 @@ export const Promotions = () => {
             <FormField label="Expires on" htmlFor="pr-expiry">
               <TextInput id="pr-expiry" type="date" value={modal.form.expires_at} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, expires_at: e.target.value } }))} />
             </FormField>
-            <FormField label="Status" htmlFor="pr-status">
+            <FormField label="Status" htmlFor="pr-status" hint="Set automatically to inactive once the expiry date passes; use this to disable a code early.">
               <Select id="pr-status" value={modal.form.status} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, status: e.target.value } }))}>
                 <option value="active">Active</option>
-                <option value="expired">Expired</option>
+                <option value="inactive">Inactive</option>
               </Select>
             </FormField>
           </form>

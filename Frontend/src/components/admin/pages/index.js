@@ -1,4 +1,5 @@
 export * from "./Overview";
+export * from "./Notifications";
 export * from "./Products";
 export * from "./Categories";
 export * from "./Orders";

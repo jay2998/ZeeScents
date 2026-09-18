@@ -44,7 +44,7 @@ export const Settings = () => {
   const [passwordSaving, setPasswordSaving] = useState(false);
 
   useEffect(() => {
-    getSettings().then((s) => { setForm(s); setLoading(false); }); // TODO(backend): GET /admin/settings
+    getSettings().then((s) => { setForm(s); setLoading(false); });
     getProfileRequest().then((res) => setProfile(res.user)).catch(() => {});
   }, []);
 
@@ -52,7 +52,7 @@ export const Settings = () => {
     e.preventDefault();
     setSaving(section);
     try {
-      await saveSettings(section, form[section]); // TODO(backend): PATCH /admin/settings/:section
+      await saveSettings(section, form[section]);
       push("Settings saved.", "success");
     } catch {
       push("Couldn't save settings.", "error");

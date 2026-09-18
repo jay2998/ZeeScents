@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { DataTable } from "../components/ui/DataTable";
 import { StatusBadge } from "../components/ui/StatusBadge";
@@ -12,6 +13,8 @@ const METHOD_LABEL = { cod: "Cash on delivery", jazzcash: "JazzCash", easypaisa:
 export const Payments = () => {
   const { data: payments, loading, error, reload, setData } = useAdminResource(getPayments, []);
   const { push } = useToast();
+
+  const totalAmount = useMemo(() => (payments || []).reduce((sum, p) => sum + Number(p.amount || 0), 0), [payments]);
 
   const decide = async (payment, approve) => {
     try {
@@ -50,6 +53,17 @@ export const Payments = () => {
           ) : null, className: "text-right" },
         ]}
       />
+
+      {!loading && !error && payments?.length > 0 && (
+        <div className="mt-3 flex items-center justify-between rounded-2xl border border-zs-beigeLine bg-white px-5 py-3.5 text-sm">
+          <span className="text-zs-charcoal/60">
+            {payments.length} payment{payments.length === 1 ? "" : "s"}
+          </span>
+          <span className="font-medium text-zs-charcoal">
+            Total: <b className="zs-display">{formatPrice(totalAmount)}</b>
+          </span>
+        </div>
+      )}
 
       <p className="mt-4 text-xs text-zs-charcoal/45">
         Methods shown: {Object.values(METHOD_LABEL).join(" · ")}. JazzCash/Easypaisa orders show as "Submitted" once the customer sends the transfer and enters a transaction ID — confirm here once you've checked it landed in your account.

@@ -18,7 +18,7 @@ export const Reviews = () => {
 
   const setStatus = async (review, status) => {
     try {
-      await moderateReview(review.id, status); // TODO(backend): PATCH /admin/reviews/:id
+      await moderateReview(review.id, status);
       setData((prev) => prev.map((r) => (r.id === review.id ? { ...r, status } : r)));
       push(`Review ${status}.`, "success");
     } catch {

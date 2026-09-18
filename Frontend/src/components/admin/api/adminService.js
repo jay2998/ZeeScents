@@ -27,6 +27,13 @@ export async function saveProduct(product) {
   const categories = await getCategories();
   const category = categories.find((item) => item.name.toLowerCase() === String(product.category_name || "").toLowerCase());
 
+  // product.images: [{ id, file?: File, url?: string, isCover }], in the
+  // UI's display order (up to 5). The backend contract wants the cover
+  // first, so reorder before building the request — a stable sort keeps
+  // everything else in its existing order.
+  const images = product.images || [];
+  const ordered = [...images].sort((a, b) => (b.isCover ? 1 : 0) - (a.isCover ? 1 : 0));
+
   const payload = new FormData();
   payload.append("name", product.name);
   payload.append("slug", product.slug || slugify(product.name));
@@ -35,8 +42,21 @@ export async function saveProduct(product) {
   payload.append("stock_quantity", Number(product.stock));
   payload.append("status", product.status === "draft" ? "draft" : product.status === "archived" ? "archived" : "active");
   if (category?.id) payload.append("category_id", category.id);
-  if (product.image_url && !(product.image instanceof File)) payload.append("image_url", product.image_url);
-  if (product.image instanceof File) payload.append("image", product.image);
+
+  if (ordered.length) {
+    // image_slots: one entry per final image (cover first) — "new" means
+    // "take the next file appended below", anything else is an existing
+    // image's URL to keep as-is. Lets the backend rebuild the exact
+    // cover-first order even when new uploads and kept images are mixed.
+    const slots = ordered.map((img) => {
+      if (img.file instanceof File) {
+        payload.append("images", img.file);
+        return "new";
+      }
+      return img.url;
+    });
+    payload.append("image_slots", JSON.stringify(slots));
+  }
 
   let response;
   if (product.id) {
@@ -46,7 +66,7 @@ export async function saveProduct(product) {
   }
 
   // Trust what the server actually saved — it knows the real generated
-  // image filename and the real stock_quantity column, neither of which
+  // image filenames and the real stock_quantity column, neither of which
   // the frontend can reliably reconstruct itself.
   const savedRow = response.data.data;
   return mapProduct({ ...savedRow, category_name: category?.name || savedRow.category_name });

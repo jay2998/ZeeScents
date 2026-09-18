@@ -23,7 +23,7 @@ export const Categories = () => {
     e.preventDefault();
     setSaving(true);
     try {
-      const saved = await saveCategory(modal.form); // TODO(backend): POST/PATCH /admin/categories
+      const saved = await saveCategory(modal.form);
       setData((prev) => {
         const exists = prev?.some((c) => c.id === saved.id);
         return exists ? prev.map((c) => (c.id === saved.id ? { ...c, ...saved } : c)) : [{ product_count: 0, ...saved }, ...(prev || [])];
@@ -39,7 +39,7 @@ export const Categories = () => {
 
   const confirmDelete = async () => {
     try {
-      await deleteCategory(pendingDelete.id); // TODO(backend): DELETE /admin/categories/:id
+      await deleteCategory(pendingDelete.id);
       setData((prev) => prev.filter((c) => c.id !== pendingDelete.id));
       push("Category deleted.", "success");
     } catch {

@@ -1,4 +1,5 @@
 import { Check, Clock, X } from "lucide-react";
+import { resolveImg } from "../utils/resolveImg";
 
 // A small, dependency-free timeline for order tracking. Mirrors the shape of
 // the shadcn Timeline component (items with id/title/description/timestamp/
