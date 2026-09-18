@@ -3,10 +3,11 @@
 import { useDispatch, useSelector } from "react-redux";
 import { openSignUp, closeAuth, openForgotPassword } from "../../store/slice/Uislice";
 import { useState } from "react";
-import { FacebookIcon, GithubIcon, GoogleIcon } from "../Icons/SocialIcons";
+import { GithubIcon, GoogleIcon } from "../Icons/SocialIcons";
 import { SocialButton } from "./SignUp";
 import { useNavigate } from "react-router-dom";
 import { loginUser } from "../../features/auth/authThunks";
+import { apiBaseUrl } from "../../api/apiClient";
 
 const Login = () => {
   const dispatch = useDispatch();
@@ -19,6 +20,9 @@ const Login = () => {
     password: "",
   });
   const [error, setError] = useState("");
+  const startGoogleLogin = () => {
+    window.location.assign(`${apiBaseUrl}/auth/google`);
+  };
 
   const handleChange = (e) => {
     const { id, value } = e.target;
@@ -110,9 +114,8 @@ const Login = () => {
       </div>
 
       <div className="flex gap-3">
-        <SocialButton icon={GoogleIcon} label="Google" />
-        <SocialButton icon={GithubIcon} label="Github" />
-        <SocialButton icon={FacebookIcon} label="Facebook" />
+        <SocialButton icon={GoogleIcon} label="Google" onClick={startGoogleLogin} />
+        {/* <SocialButton icon={GithubIcon} label="Github" /> */}
       
       </div>
 

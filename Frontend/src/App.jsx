@@ -6,7 +6,6 @@ import Shops from "./pages/Shops";
 import MainLayout from "./components/layout/MainLayout";
 import Contact from "./pages/Contact";
 import ScrollToTop from "./components/ScrollToTop";
-import ProductDetails from "./pages/ProductDetails";
 import ProtectedRoute from "./components/protection/ProtectedRoute";
 import Dashboard from "./components/user/Dashboard";
 import AdminRoute from "./components/protection/AdminRoute";
@@ -24,6 +23,7 @@ import TermsOfService from "./pages/TermsOfService";
 import CookieSettings from "./pages/CookieSettings";
 import ResetPassword from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
+import GoogleAuthCallback from "./pages/GoogleAuthCallback";
 
 import { useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -57,7 +57,6 @@ const App = () => {
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
           <Route path="/shops" element={<Shops />} />
-          <Route path="/shop/:slug" element={<ProductDetails/>} />
           <Route path='/contact' element={<Contact/>} />
           <Route path="/cart" element={<CartPage/>} />
           <Route path="/checkout" element={<Checkout/>} />
@@ -88,6 +87,7 @@ const App = () => {
         }/>
 
         <Route path="/reset-password" element={<ResetPassword/>} />
+        <Route path="/auth/google/callback" element={<GoogleAuthCallback/>} />
 
         <Route path="/adminDashboard" element={<AdminRoute><AdminLayout /></AdminRoute>}>
           {adminRouteChildren.map((route) => (

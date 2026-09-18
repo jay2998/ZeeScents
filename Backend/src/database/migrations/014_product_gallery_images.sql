@@ -3,7 +3,7 @@
 -- existing query/page that reads product.image_url directly (storefront
 -- listing cards, cart, orders, wishlist, admin table, CMS product picker)
 -- keeps working unchanged. This table only adds the additional images.
-CREATE TABLE product_images (
+CREATE TABLE IF NOT EXISTS product_images (
   id BIGINT UNSIGNED PRIMARY KEY AUTO_INCREMENT,
   product_id BIGINT UNSIGNED NOT NULL,
   image_url VARCHAR(255) NOT NULL,

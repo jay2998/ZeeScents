@@ -31,7 +31,7 @@ const PRODUCT_SLUGS_KEYS = new Set(["product_slugs"]);
 // Repeatable object-array fields — Collections' `cards`, Fragrance Guide's
 // `cards`, and Reviews' `reviews` all live here. Sub-field type is inferred
 // per item the same way top-level fields are (name-based heuristics below).
-const LIST_KEYS = new Set(["cards", "reviews"]);
+const LIST_KEYS = new Set(["cards", "reviews", "socials"]);
 
 // Seed skeletons so the field appears (with the site's current live content
 // as a starting point) even before anything has been saved for a section.
@@ -619,6 +619,7 @@ const blankItemFrom = (template) => {
 };
 
 const RepeatableListField = ({ label, items, onChange }) => {
+  const isSocials = String(label?.props?.children || label).toLowerCase().includes("social");
   const [uploadingAt, setUploadingAt] = useState(null); // `${index}-${fieldName}`
 
   const updateItem = (index, fieldName, value) => {
@@ -627,7 +628,10 @@ const RepeatableListField = ({ label, items, onChange }) => {
   };
 
   const removeItem = (index) => onChange(items.filter((_, i) => i !== index));
-  const addItem = () => onChange([...items, blankItemFrom(items[0])]);
+  const addItem = () => {
+    if (isSocials && items.length >= 4) return;
+    onChange([...items, isSocials ? { platform: "Instagram", url: "" } : blankItemFrom(items[0])]);
+  };
   const move = (index, direction) => {
     const target = index + direction;
     if (target < 0 || target >= items.length) return;
@@ -655,9 +659,10 @@ const RepeatableListField = ({ label, items, onChange }) => {
         <button
           type="button"
           onClick={addItem}
+          disabled={isSocials && items.length >= 4}
           className="flex items-center gap-1 rounded-lg border border-zs-beigeLine px-2.5 py-1.5 text-xs font-medium text-zs-charcoal/60 hover:border-zs-gold/50 hover:text-zs-gold"
         >
-          + Add item
+          {isSocials ? `+ Add social (${items.length}/4)` : "+ Add item"}
         </button>
       </div>
 

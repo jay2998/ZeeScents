@@ -38,6 +38,8 @@ export async function saveProduct(product) {
   payload.append("name", product.name);
   payload.append("slug", product.slug || slugify(product.name));
   if (product.description) payload.append("description", product.description);
+  if (product.specifications) payload.append("specifications", product.specifications);
+  if (product.video_url) payload.append("video_url", product.video_url);
   payload.append("price", Number(product.price));
   payload.append("stock_quantity", Number(product.stock));
   payload.append("status", product.status === "draft" ? "draft" : product.status === "archived" ? "archived" : "active");

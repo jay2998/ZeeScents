@@ -5,20 +5,14 @@ import { Mail, MapPin, Phone, Send } from "lucide-react";
 import { BsFacebook, BsInstagram, BsTwitter } from "react-icons/bs";
 import { getCmsSection } from "../utils/cms";
 import { resolveImg } from "../utils/resolveImg";
-
-const DEFAULT_FAQS = [
-  { q: "How long does shipping take?", a: "Standard shipping takes 5–7 business days. Express shipping (2–3 days) is available at checkout." },
-  { q: "What is your return policy?", a: "We offer a 30-day hassle-free return policy. Items must be unworn and in original packaging." },
-  { q: "Do you ship internationally?", a: "Yes, we ship to over 40 countries. International delivery takes 10–14 business days." },
-  { q: "How do I choose a fragrance?", a: "Each product page lists its notes and fragrance family. Start with the family you usually enjoy, then sample on skin." },
-  { q: "Can I modify or cancel my order?", a: "Orders can be modified or cancelled within 12 hours of placement. Contact us immediately if needed." },
-  { q: "How should I store my perfume?", a: "Keep the bottle upright in a cool, dry place away from heat and direct sunlight." },
-];
+import { submitContactRequest } from "../api/contactApi";
 
 const Contact = () => {
   const [openFaq, setOpenFaq] = useState(null);
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
   const [submitted, setSubmitted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
 
   const pages = useSelector((state) => state.site.pages);
   const storeInfo = useSelector((state) => state.site.storeInfo);
@@ -29,9 +23,7 @@ const Contact = () => {
   // kept only as a fallback for anything Settings hasn't been filled in yet.
   const info = getCmsSection(pages, "contact", "info") || {};
   const faqsContent = getCmsSection(pages, "contact", "faqs");
-  const FAQS = faqsContent?.faqs?.length
-    ? faqsContent.faqs.map((f) => ({ q: f.question, a: f.answer }))
-    : DEFAULT_FAQS;
+  const FAQS = (faqsContent?.faqs || []).map((f) => ({ q: f.question, a: f.answer }));
 
   const INFO = [
     { icon: <Mail size={18} strokeWidth={1.5} />, label: "Email Us", value: storeInfo.supportEmail || info.email || "hello@zeescents.com", sub: info.emailSub || "We reply within 24 hours" },
@@ -40,9 +32,20 @@ const Contact = () => {
   ];
 
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
-    setSubmitted(true);
+    setSubmitted(false);
+    setError("");
+    setSending(true);
+    try {
+      await submitContactRequest(form);
+      setSubmitted(true);
+      setForm({ name: "", email: "", subject: "", message: "" });
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Your message could not be sent. Please try again.");
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
@@ -139,9 +142,9 @@ const Contact = () => {
 
                 <FormArea index="04" label="Message" name="message" value={form.message} onChange={handleChange} placeholder="Tell us more..." rows={5} />
 
-                <button type="submit" className="group mt-1 flex items-center justify-between border-t border-black/10 pt-5">
+                <button type="submit" disabled={sending} className="group mt-1 flex items-center justify-between border-t border-black/10 pt-5 disabled:cursor-not-allowed disabled:opacity-60">
                   <span className="font-display text-xl font-medium text-black sm:text-2xl">
-                    Send message
+                    {sending ? "Sending…" : "Send message"}
                   </span>
                   <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black text-white transition-colors duration-300 group-hover:bg-[#c9a96e] sm:h-12 sm:w-12">
                     <Send size={16} />
@@ -154,6 +157,7 @@ const Contact = () => {
                 )}
               </div>
             </form>
+            {error && <p id="contact-error" role="alert" className="text-sm text-red-700">{error}</p>}
           </div>
         </div>
       </section>
@@ -200,6 +204,7 @@ const Contact = () => {
                 )}
               </button>
             ))}
+            {!FAQS.length && <p className="py-4 text-sm text-black/50">FAQs will be available soon.</p>}
           </div>
         </div>
       </section>
@@ -215,6 +220,7 @@ const FormField = ({ index, label, ...props }) => (
     </label>
     <input
       {...props}
+      required={props.name !== "subject"}
       className="w-full bg-transparent py-1 text-base text-black outline-none placeholder:text-black/25"
     />
   </div>
@@ -228,9 +234,12 @@ const FormArea = ({ index, label, ...props }) => (
     </label>
     <textarea
       {...props}
+      required
       className="h-full w-full resize-none bg-transparent py-1 text-base text-black outline-none placeholder:text-black/25"
     />
   </div>
 );
 
 export default Contact;
+
+

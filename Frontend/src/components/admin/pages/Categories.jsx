@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Plus, Pencil, Trash2, Tags } from "lucide-react";
+import { Plus, Pencil, Trash2 } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
-import { EmptyState } from "../components/ui/EmptyState";
+import { DataTable } from "../components/ui/DataTable";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
@@ -57,35 +57,17 @@ export const Categories = () => {
         actions={<Button icon={Plus} onClick={() => setModal({ mode: "create", form: emptyForm })}>Add category</Button>}
       />
 
-      {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {[...Array(3)].map((_, i) => <div key={i} className="h-32 animate-pulse rounded-2xl bg-zs-beige" />)}
-        </div>
-      ) : error ? (
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-sm text-red-700">
-          {error} <button onClick={reload} className="ml-2 font-medium underline">Try again</button>
-        </div>
-      ) : !categories?.length ? (
-        <EmptyState icon={Tags} title="No categories yet" description="Create your first category to start organizing products." />
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {categories.map((c) => (
-            <div key={c.id} className="rounded-2xl border border-zs-beigeLine bg-white p-5 shadow-zs">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="zs-display text-lg font-semibold text-zs-charcoal">{c.name}</h3>
-                  <p className="mt-1 text-sm text-zs-charcoal/55">{c.description}</p>
-                </div>
-                <span className="rounded-full bg-zs-beige px-2.5 py-1 text-xs font-medium text-zs-charcoal/70">{c.product_count} items</span>
-              </div>
-              <div className="mt-4 flex gap-2 border-t border-zs-beigeLine pt-3.5">
-                <button onClick={() => setModal({ mode: "edit", form: c })} className="inline-flex items-center gap-1.5 text-sm font-medium text-zs-charcoal/70 hover:text-zs-gold"><Pencil size={14} /> Edit</button>
-                <button onClick={() => setPendingDelete(c)} className="inline-flex items-center gap-1.5 text-sm font-medium text-zs-charcoal/70 hover:text-zs-danger"><Trash2 size={14} /> Delete</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      <DataTable
+        loading={loading} error={error} onRetry={reload} rows={categories || []}
+        emptyTitle="No categories yet" emptyDescription="Create your first category to start organizing products."
+        columns={[
+          { key: "name", label: "Category", render: (c) => <span className="font-medium text-zs-charcoal">{c.name}</span> },
+          { key: "slug", label: "Slug", render: (c) => <span className="text-zs-charcoal/55">{c.slug}</span> },
+          { key: "description", label: "Description", render: (c) => <span className="line-clamp-2 text-zs-charcoal/65">{c.description || "—"}</span> },
+          { key: "product_count", label: "Products", className: "text-right", render: (c) => <span className="tabular-nums">{c.product_count || 0}</span> },
+          { key: "actions", label: "", className: "text-right", render: (c) => <div className="flex justify-end gap-1"><button aria-label={`Edit ${c.name}`} onClick={() => setModal({ mode: "edit", form: c })} className="rounded-lg p-2 hover:bg-zs-gold/10 hover:text-zs-gold"><Pencil size={15}/></button><button aria-label={`Delete ${c.name}`} onClick={() => setPendingDelete(c)} className="rounded-lg p-2 hover:bg-red-50 hover:text-zs-danger"><Trash2 size={15}/></button></div> },
+        ]}
+      />
 
       <Modal
         open={!!modal}

@@ -80,7 +80,7 @@ export class ProductService {
     const [products] = await pool.query(dataQuery, [...params, limitNum, offset]);
 
     return {
-      products,
+      products: await attachImages(products),
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -118,7 +118,7 @@ export class ProductService {
   }
 
   static async createProduct(data) {
-    const { name, slug, description, price, stock_quantity, status, category_id, imageUrls = [] } = data;
+    const { name, slug, description, specifications, video_url, price, stock_quantity, status, category_id, imageUrls = [] } = data;
     const [cover = null, ...extra] = imageUrls;
 
     const connection = await pool.getConnection();
@@ -126,8 +126,8 @@ export class ProductService {
       await connection.beginTransaction();
 
       const [result] = await connection.query(
-        "INSERT INTO products (name, slug, description, price, stock_quantity, status, image_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        [name, slug, description, price, stock_quantity || 0, status || 'active', cover, category_id || null]
+        "INSERT INTO products (name, slug, description, specifications, video_url, price, stock_quantity, status, image_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [name, slug, description || null, specifications || null, video_url || null, price, stock_quantity || 0, status || 'active', cover, category_id || null]
       );
       await replaceGalleryImages(connection, result.insertId, extra);
 
@@ -149,7 +149,7 @@ export class ProductService {
   }
 
   static async updateProduct(id, data) {
-    const { name, slug, description, price, stock_quantity, status, category_id, imageUrls } = data;
+    const { name, slug, description, specifications, video_url, price, stock_quantity, status, category_id, imageUrls } = data;
     // imageUrls is only sent when the client actually touched the images —
     // an empty/absent list means "leave the current cover and gallery
     // alone" rather than wiping them out, so any caller that only updates
@@ -164,14 +164,14 @@ export class ProductService {
 
       if (touchingImages) {
         await connection.query(
-          "UPDATE products SET name=?, slug=?, description=?, price=?, stock_quantity=?, status=?, image_url=?, category_id=? WHERE id=?",
-          [name, slug, description, price, stock_quantity, status, cover, category_id || null, id]
+          "UPDATE products SET name=?, slug=?, description=?, specifications=?, video_url=?, price=?, stock_quantity=?, status=?, image_url=?, category_id=? WHERE id=?",
+          [name, slug, description || null, specifications || null, video_url || null, price, stock_quantity, status, cover, category_id || null, id]
         );
         await replaceGalleryImages(connection, id, extra);
       } else {
         await connection.query(
-          "UPDATE products SET name=?, slug=?, description=?, price=?, stock_quantity=?, status=?, category_id=? WHERE id=?",
-          [name, slug, description, price, stock_quantity, status, category_id || null, id]
+          "UPDATE products SET name=?, slug=?, description=?, specifications=?, video_url=?, price=?, stock_quantity=?, status=?, category_id=? WHERE id=?",
+          [name, slug, description || null, specifications || null, video_url || null, price, stock_quantity, status, category_id || null, id]
         );
       }
 

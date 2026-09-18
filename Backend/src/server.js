@@ -7,7 +7,7 @@ async function startServer() {
     await pool.query("SELECT 1");
     console.log("Database connected successfully.");
     
-    app.listen(config.port, () => {
+    app.listen(config.port, "0.0.0.0", () => {
       console.log(`Server running on port ${config.port}`);
     });
   } catch (err) {

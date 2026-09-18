@@ -6,6 +6,81 @@ import { config } from "../../config/env.js";
 import { sendPasswordResetEmail } from "../../utils/email.js";
 
 export class AuthService {
+  static getGoogleClient() {
+    if (!config.google.clientId || !config.google.clientSecret) {
+      throw Object.assign(new Error("Google sign-in is not configured on the server"), { status: 503 });
+    }
+    return {
+      redirectUri: `${config.backendUrl}/api/auth/google/callback`,
+    };
+  }
+
+  static async getGoogleAuthorizationUrl() {
+    const state = jwt.sign({ purpose: "google-oauth", nonce: crypto.randomBytes(16).toString("hex") }, config.jwtSecret, { expiresIn: "10m" });
+    const client = this.getGoogleClient();
+    const params = new URLSearchParams({
+      client_id: config.google.clientId,
+      redirect_uri: client.redirectUri,
+      response_type: "code",
+      scope: "openid email profile",
+      prompt: "select_account",
+      access_type: "online",
+      state,
+    });
+    return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
+  }
+
+  static async completeGoogleAuthorization(authorizationCode, state) {
+    if (!authorizationCode || !state) throw Object.assign(new Error("Google sign-in was cancelled or expired"), { status: 400 });
+    try {
+      const payload = jwt.verify(state, config.jwtSecret);
+      if (payload.purpose !== "google-oauth") throw new Error("Wrong token purpose");
+    } catch { throw Object.assign(new Error("Invalid Google sign-in request"), { status: 400 }); }
+    const client = this.getGoogleClient();
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code: authorizationCode, client_id: config.google.clientId, client_secret: config.google.clientSecret, redirect_uri: client.redirectUri, grant_type: "authorization_code" }),
+    });
+    const tokens = await tokenResponse.json();
+    if (!tokenResponse.ok || !tokens.access_token) throw Object.assign(new Error("Google could not complete sign-in"), { status: 401 });
+    const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: `Bearer ${tokens.access_token}` } });
+    const profile = await profileResponse.json();
+    if (!profileResponse.ok || !profile?.sub || !profile.email || !profile.email_verified) throw Object.assign(new Error("Your Google account must have a verified email address"), { status: 401 });
+    const result = await this.findOrCreateGoogleUser(profile);
+    const oneTimeCode = crypto.randomBytes(32).toString("hex");
+    await pool.query("INSERT INTO google_auth_codes (code, user_id, expires_at) VALUES (?, ?, ?)", [oneTimeCode, result.user.id, new Date(Date.now() + 2 * 60 * 1000)]);
+    return oneTimeCode;
+  }
+
+  static async findOrCreateGoogleUser(profile) {
+    const email = profile.email.toLowerCase();
+    const [bySubject] = await pool.query("SELECT * FROM users WHERE google_subject = ?", [profile.sub]);
+    let user = bySubject[0];
+    if (!user) {
+      const [byEmail] = await pool.query("SELECT * FROM users WHERE email = ?", [email]);
+      user = byEmail[0];
+      if (user) await pool.query("UPDATE users SET google_subject = ? WHERE id = ?", [profile.sub, user.id]);
+      else {
+        const names = String(profile.name || "Google User").trim().split(/\s+/);
+        const [created] = await pool.query("INSERT INTO users (email, password_hash, first_name, last_name, google_subject) VALUES (?, ?, ?, ?, ?)", [email, await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10), names[0] || "Google", names.slice(1).join(" ") || "User", profile.sub]);
+        const [createdUsers] = await pool.query("SELECT * FROM users WHERE id = ?", [created.insertId]);
+        user = createdUsers[0];
+      }
+    }
+    if (user.status !== "active") throw Object.assign(new Error("This account is disabled"), { status: 403 });
+    return { user: { id: user.id, email: user.email, first_name: user.first_name, last_name: user.last_name, role: user.role } };
+  }
+
+  static async exchangeGoogleLoginCode(code) {
+    if (!/^[a-f0-9]{64}$/i.test(String(code || ""))) throw Object.assign(new Error("Invalid or expired Google sign-in"), { status: 400 });
+    const [codes] = await pool.query("SELECT user_id FROM google_auth_codes WHERE code = ? AND expires_at > NOW() LIMIT 1", [code]);
+    await pool.query("DELETE FROM google_auth_codes WHERE code = ?", [code]);
+    if (!codes.length) throw Object.assign(new Error("Invalid or expired Google sign-in"), { status: 400 });
+    const user = await this.getCurrentUser(codes[0].user_id);
+    return { token: jwt.sign({ id: user.id, role: user.role }, config.jwtSecret, { expiresIn: "7d" }), user };
+  }
+
   static async signup({ email, password, first_name, last_name }) {
     const normalizedEmail = String(email || "").trim().toLowerCase();
     const normalizedFirstName = String(first_name || "").trim();

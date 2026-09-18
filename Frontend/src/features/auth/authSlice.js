@@ -17,18 +17,21 @@ const authSlice = createSlice({
   name: "auth",
   initialState,
   reducers: {
-    demoLogin: (state, action) => {
-      state.user = action.payload;
-      state.accessToken = "demo-session";
-      state.isAuthenticated = true;
-      state.error = null;
-    },
     logout: (state) => {
       state.user = null;
       state.accessToken = null;
       state.isAuthenticated = false;
       localStorage.removeItem("zeescents_token");
       localStorage.removeItem("zeescents_user");
+    },
+    completeGoogleLogin: (state, action) => {
+      const { token, user } = action.payload;
+      state.user = user;
+      state.accessToken = token;
+      state.isAuthenticated = true;
+      state.error = null;
+      localStorage.setItem("zeescents_token", token);
+      localStorage.setItem("zeescents_user", JSON.stringify(user));
     },
   },
   extraReducers: (builder) => {
@@ -79,4 +82,4 @@ const authSlice = createSlice({
 });
 
 export default authSlice.reducer;
-export const { demoLogin, logout } = authSlice.actions;
+export const { logout, completeGoogleLogin } = authSlice.actions;

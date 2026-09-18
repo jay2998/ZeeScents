@@ -100,7 +100,11 @@ const Footer = () => {
   const socialsContent = getCmsSection(pages, "global_footer", "socials");
   const copyright = getCmsSection(pages, "global_footer", "copyright") || {};
 
-  const socials = socialsContent?.socials?.length ? socialsContent.socials : DEFAULT_SOCIALS;
+  // An explicitly empty CMS list means the admin intentionally removed every
+  // icon. Only use defaults before the CMS section exists at all.
+  const socials = Array.isArray(socialsContent?.socials)
+    ? socialsContent.socials.slice(0, 4)
+    : DEFAULT_SOCIALS;
   const brandName = storeInfo?.name || "ZeeScents";
 
   const handleSubscribe = async (e) => {

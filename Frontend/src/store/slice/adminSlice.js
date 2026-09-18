@@ -6,11 +6,8 @@ import { createSlice } from "@reduxjs/toolkit";
  * since pages fetch through src/admin/api/adminService.js and manage their own
  * loading/error state via useAdminResource for now.
  *
- * TODO(backend): once real endpoints exist, consider moving product/order/etc.
- * fetching into RTK Query (createApi) or async thunks here, and have the page
- * components read from this slice instead of local component state. The page
- * components were written against a small, stable data shape (see mockData.js)
- * so that swap should not require UI rewrites.
+ * Product, order, customer and other admin records are loaded from the API by
+ * their pages. This slice intentionally contains UI state only.
  */
 const initialState = {
   sidebarCollapsed: false,

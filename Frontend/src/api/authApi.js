@@ -20,3 +20,8 @@ export const resetPasswordRequest = async (token, password) => {
     const response = await apiClient.post('/auth/reset-password', { token, password })
     return response.data;
 }
+
+export const exchangeGoogleLoginCode = async (code) => {
+    const response = await apiClient.post('/auth/google/exchange', { code });
+    return response.data;
+}

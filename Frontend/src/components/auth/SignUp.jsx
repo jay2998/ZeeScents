@@ -4,15 +4,16 @@ import { openLogin, setLoginPreFill } from "../../store/slice/Uislice";
 import {
   EyeIcon,
   EyeOffIcon,
-  FacebookIcon,
   GithubIcon,
   GoogleIcon,
 } from "../Icons/SocialIcons";
 import { signupUser } from "../../features/auth/authThunks";
+import { apiBaseUrl } from "../../api/apiClient";
 
-export const SocialButton = ({ icon: Icon, label }) => (
+export const SocialButton = ({ icon: Icon, label, onClick }) => (
   <button
     type="button"
+    onClick={onClick}
     className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white py-2 text-xs font-medium text-gray-700 transition hover:bg-gray-50"
   >
     <Icon />
@@ -34,6 +35,9 @@ const SignUp = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState("");
+  const startGoogleLogin = () => {
+    window.location.assign(`${apiBaseUrl}/auth/google`);
+  };
 
   const handleChange = (e) => {
     const { id, value } = e.target;
@@ -255,9 +259,8 @@ if (signupUser.fulfilled.match(resultAction)) {
       </div>
 
       <div className="flex gap-2">
-        <SocialButton icon={GoogleIcon} label="Google" />
-        <SocialButton icon={GithubIcon} label="Github" />
-        <SocialButton icon={FacebookIcon} label="Facebook" />
+        <SocialButton icon={GoogleIcon} label="Google" onClick={startGoogleLogin} />
+        {/* <SocialButton icon={GithubIcon} label="Github" /> */}
       </div>
 
       <p className="mt-4 text-center text-xs text-gray-500">

@@ -8,10 +8,10 @@ import { FilterSelect } from "../components/ui/FilterSelect";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
 import { ConfirmModal } from "../components/ui/ConfirmModal";
-import { FormField, TextInput, Select } from "../components/ui/FormField";
+import { FormField, TextInput, TextArea, Select } from "../components/ui/FormField";
 import { useAdminResource } from "../hooks/useAdminResource";
 import { useToast } from "../components/ui/Toast";
-import { getProducts, saveProduct, deleteProduct } from "../api/adminService";
+import { getProducts, getCategories, saveProduct, deleteProduct } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
 import { resolveImg } from "../../../utils/resolveImg";
 
@@ -26,12 +26,13 @@ const STATUS_OPTIONS = [
 const MAX_IMAGES = 5;
 
 // images: [{ id, file?: File, url?: string (existing, from server), preview: string, isCover: boolean }]
-const emptyForm = { name: "", category_name: "", price: "", stock: "", status: "draft", sku: "", images: [] };
+const emptyForm = { name: "", category_name: "", description: "", specifications: "", video_url: "", price: "", stock: "", status: "draft", sku: "", images: [] };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
 export const Products = () => {
   const { data: products, loading, error, reload, setData } = useAdminResource(getProducts, []);
+  const { data: categories } = useAdminResource(getCategories, []);
   const { push } = useToast();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
@@ -317,12 +318,25 @@ export const Products = () => {
 
             <div className="grid grid-cols-2 gap-4">
               <FormField label="Category" htmlFor="p-cat">
-                <TextInput id="p-cat" value={modal.form.category_name} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, category_name: e.target.value } }))} />
+                <Select id="p-cat" value={modal.form.category_name || ""} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, category_name: e.target.value } }))}>
+                  <option value="">Select category</option>
+                  {(categories || []).map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}
+                </Select>
               </FormField>
               <FormField label="SKU" htmlFor="p-sku">
                 <TextInput id="p-sku" value={modal.form.sku} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, sku: e.target.value } }))} />
               </FormField>
             </div>
+
+            <FormField label="Description" htmlFor="p-description">
+              <TextArea id="p-description" rows={4} value={modal.form.description || ""} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, description: e.target.value } }))} />
+            </FormField>
+            <FormField label="Specifications" htmlFor="p-specifications" hint="Notes, volume, concentration, or other product details.">
+              <TextArea id="p-specifications" rows={4} value={modal.form.specifications || ""} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, specifications: e.target.value } }))} />
+            </FormField>
+            <FormField label="Product video URL" htmlFor="p-video" hint="Optional direct MP4 or embeddable video URL.">
+              <TextInput id="p-video" type="url" value={modal.form.video_url || ""} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, video_url: e.target.value } }))} />
+            </FormField>
 
             <div className="grid grid-cols-3 gap-4">
               <FormField label="Price (PKR)" htmlFor="p-price" required>

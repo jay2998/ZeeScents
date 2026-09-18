@@ -1,19 +1,20 @@
 import { ArrowRight } from "lucide-react";
 import { useState } from "react";
 import { LuSparkles } from "react-icons/lu";
-import { Link } from "react-router-dom";
 import { resolveImg } from "../utils/resolveImg";
+import ProductQuickView from "./ProductQuickView";
 
-const SampleProduct = ({ img1, img2, image_url, name, title, price, discount, slug }) => {
+const SampleProduct = ({ img1, img2, image_url, name, title, price, discount, slug, ...product }) => {
   const displayImage = resolveImg(image_url) || img1;
   const displayHoverImage = resolveImg(image_url) || img2 || img1;
   const displayName = name || title;
   const displayPrice = typeof price === "number" ? "$" + price.toFixed(2) : price;
   const [hovered, setHovered] = useState(false);
+  const [open, setOpen] = useState(false);
 
   return (
-    <Link to={`/shop/${slug}`}>
-    <div className="group flex cursor-pointer flex-col gap-3">
+    <>
+    <button type="button" onClick={() => setOpen(true)} className="group flex w-full cursor-pointer flex-col gap-3 text-left">
       <div
         className="relative flex aspect-[4/3.2] items-center justify-center overflow-hidden rounded-2xl bg-[#ededed]"
         onMouseEnter={() => setHovered(true)}
@@ -91,8 +92,9 @@ const SampleProduct = ({ img1, img2, image_url, name, title, price, discount, sl
           </div>
         </div>
       </div>
-    </div>
-    </Link>
+    </button>
+    <ProductQuickView product={{ ...product, img1, img2, image_url, name: displayName, price, slug }} open={open} onClose={() => setOpen(false)} />
+    </>
   );
 };
 

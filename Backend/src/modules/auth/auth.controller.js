@@ -1,5 +1,6 @@
 import { AuthService } from "./auth.service.js";
 import { CartService } from "../cart/cart.service.js";
+import { config } from "../../config/env.js";
 
 export class AuthController {
   static async signup(req, res, next) {
@@ -75,5 +76,22 @@ export class AuthController {
     } catch (error) {
       res.status(error.status || 400).json({ success: false, message: error.message });
     }
+  }
+
+  static async googleStart(req, res, next) {
+    try { return res.redirect(await AuthService.getGoogleAuthorizationUrl()); } catch (error) { next(error); }
+  }
+
+  static async googleCallback(req, res) {
+    try {
+      const code = await AuthService.completeGoogleAuthorization(req.query.code, req.query.state);
+      return res.redirect(`${config.frontendUrl}/auth/google/callback?code=${encodeURIComponent(code)}`);
+    } catch (error) {
+      return res.redirect(`${config.frontendUrl}/auth/google/callback?error=${encodeURIComponent(error.message)}`);
+    }
+  }
+
+  static async googleExchange(req, res, next) {
+    try { return res.json({ success: true, ...(await AuthService.exchangeGoogleLoginCode(req.body.code)) }); } catch (error) { next(error); }
   }
 }
