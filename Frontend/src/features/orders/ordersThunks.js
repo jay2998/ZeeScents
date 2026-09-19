@@ -11,9 +11,9 @@ export const fetchOrders = createAsyncThunk("orders/fetch", async (_, thunkAPI) 
   }
 });
 
-export const placeOrderThunk = createAsyncThunk("orders/checkout", async (checkoutData, thunkAPI) => {
+export const placeOrderThunk = createAsyncThunk("orders/checkout", async ({ idempotencyKey, ...checkoutData }, thunkAPI) => {
   try {
-    const response = await checkoutRequest(checkoutData);
+    const response = await checkoutRequest(checkoutData, { idempotencyKey });
     thunkAPI.dispatch(clearCart());
     thunkAPI.dispatch(fetchOrders());
     return response;

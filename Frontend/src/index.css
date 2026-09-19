@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap');
+/* Poppins is loaded with a <link> in index.html (a CSS @import blocks rendering). */
 @import "tailwindcss";
 
 @theme {
@@ -10,6 +10,18 @@
 }
 
 html { font-family: "Poppins", ui-sans-serif, system-ui, sans-serif; }
+
+/* Lenis smooth scroll (storefront only — see components/layout/SmoothScroll.jsx). */
+html.lenis,
+html.lenis body { height: auto; }
+.lenis.lenis-stopped { overflow: clip; }
+.lenis.lenis-smooth iframe { pointer-events: none; }
+
+/* Visible keyboard focus everywhere; mouse clicks stay ring-free. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid #c9a96e;
+  outline-offset: 2px;
+}
 
 /* Shared storefront grid — matches Home (navbar / hero / sections / footer). */
 @utility page-x {

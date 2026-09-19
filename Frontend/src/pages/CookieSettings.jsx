@@ -83,6 +83,7 @@ const CookieSettings = () => {
       <div className="page-inner">
         <PageHeader
           eyebrow="Legal"
+          breadcrumbs={[{ label: "Cookie settings" }]}
           title="Cookie Settings"
           subtitle="Choose which cookies ZeeScents is allowed to use on your browser."
         />

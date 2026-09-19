@@ -10,6 +10,8 @@ const CollectionCard = ({
   title2,
   priceFrom,
   priceTo,
+  description,
+  link,
   reverse = false,
 }) => {
   const [current, setCurrent] = useState(0);
@@ -91,8 +93,8 @@ const CollectionCard = ({
           </h2>
 
           <p className="max-w-xl text-sm leading-7 text-black/60 sm:text-base">
-            Upgrade your daily look with our crafted pieces made from the finest
-            fabrics for lasting comfort and timeless style.
+            {description ||
+              "Long-lasting fragrances blended from carefully chosen oils, made to stay with you from morning to night."}
           </p>
         </div>
 
@@ -115,10 +117,11 @@ const CollectionCard = ({
             </div>
           </div>
 
-          <Link to='/shops'>
-          <button className="cursor-pointer inline-flex w-full items-center justify-center rounded-full bg-black px-5 py-3 text-sm font-medium text-white transition hover:bg-neutral-800 sm:w-auto whitespace-nowrap">
-            Shop Now
-          </button>
+          <Link
+            to={link || "/shops"}
+            className="inline-flex w-full items-center justify-center whitespace-nowrap rounded-full bg-black px-5 py-3 text-sm font-medium text-white transition hover:bg-neutral-800 active:scale-[0.98] sm:w-auto"
+          >
+            Shop now
           </Link>
         </div>
       </div>

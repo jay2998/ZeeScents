@@ -23,7 +23,8 @@ export async function getTopProducts(limit = 5) { return data(apiClient.get("/ad
 export async function getOverviewStats() { return data(apiClient.get("/admin/overview")); }
 
 export async function getProducts() { return (await data(apiClient.get("/products/admin/all"))).map(mapProduct); }
-export async function saveProduct(product) {
+// onProgress(percent) reports upload progress — useful with a large product video.
+export async function saveProduct(product, { onProgress } = {}) {
   const categories = await getCategories();
   const category = categories.find((item) => item.name.toLowerCase() === String(product.category_name || "").toLowerCase());
 
@@ -39,7 +40,10 @@ export async function saveProduct(product) {
   payload.append("slug", product.slug || slugify(product.name));
   if (product.description) payload.append("description", product.description);
   if (product.specifications) payload.append("specifications", product.specifications);
-  if (product.video_url) payload.append("video_url", product.video_url);
+  // Reel/demo video: a new file is uploaded; otherwise the saved one is kept
+  // by sending its URL back. Sending neither removes the product video.
+  if (product.video?.file instanceof File) payload.append("video", product.video.file);
+  else if (product.video?.url) payload.append("video_url", product.video.url);
   payload.append("price", Number(product.price));
   payload.append("stock_quantity", Number(product.stock));
   payload.append("status", product.status === "draft" ? "draft" : product.status === "archived" ? "archived" : "active");
@@ -60,11 +64,15 @@ export async function saveProduct(product) {
     payload.append("image_slots", JSON.stringify(slots));
   }
 
+  const config = onProgress
+    ? { onUploadProgress: (event) => event.total && onProgress(Math.round((event.loaded / event.total) * 100)) }
+    : undefined;
+
   let response;
   if (product.id) {
-    response = await apiClient.put(`/products/${product.id}`, payload);
+    response = await apiClient.put(`/products/${product.id}`, payload, config);
   } else {
-    response = await apiClient.post("/products", payload);
+    response = await apiClient.post("/products", payload, config);
   }
 
   // Trust what the server actually saved — it knows the real generated

@@ -7,9 +7,9 @@ const NotFound = () => {
         404
       </p>
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold text-black">This page has stepped out</h1>
+        <h1 className="text-2xl font-semibold text-black">We couldn't find that page</h1>
         <p className="max-w-sm text-sm text-black/50">
-          The page you're looking for doesn't exist or may have been moved. Let's get you back to the atelier.
+          The link may be out of date, or the page may have moved. Let's get you back to the fragrances.
         </p>
       </div>
       <Link

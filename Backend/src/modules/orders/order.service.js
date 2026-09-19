@@ -2,6 +2,57 @@ import pool from "../../config/db.js";
 import crypto from "crypto";
 import { sendOrderConfirmationEmail } from "../../utils/email.js";
 import { CartService } from "../cart/cart.service.js";
+import { withTransaction } from "../../utils/transaction.js";
+
+const sha256 = (value) => crypto.createHash("sha256").update(String(value)).digest("hex");
+
+// Allowed order status changes. Anything else is refused.
+const ORDER_TRANSITIONS = {
+  pending: ["processing", "shipped", "delivered", "cancelled"],
+  processing: ["shipped", "delivered", "cancelled"],
+  shipped: ["delivered"],
+  delivered: [],
+  cancelled: [],
+};
+
+// Cancels an order whose row the caller has already locked: returns its
+// stock (products locked in ascending id order, the same order checkout
+// uses, so the two can't deadlock), gives back the promo use, and closes
+// the payment. Paid or submitted transfers are marked refunded; unpaid ones
+// are simply failed.
+async function releaseOrder(connection, order) {
+  const [items] = await connection.query(
+    "SELECT product_id, quantity FROM order_items WHERE order_id = ? ORDER BY product_id",
+    [order.id]
+  );
+  if (items.length) {
+    await connection.query(
+      "SELECT id FROM products WHERE id IN (?) ORDER BY id FOR UPDATE",
+      [items.map((item) => item.product_id)]
+    );
+    for (const item of items) {
+      await connection.query("UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?", [item.quantity, item.product_id]);
+    }
+  }
+  if (order.promo_code) {
+    await connection.query("UPDATE promotions SET used_count = GREATEST(used_count - 1, 0) WHERE code = ?", [order.promo_code]);
+  }
+  await connection.query("UPDATE orders SET status = 'cancelled' WHERE id = ?", [order.id]);
+  await connection.query(
+    "UPDATE payments SET status = CASE WHEN status IN ('paid', 'submitted') THEN 'refunded' ELSE 'failed' END WHERE order_id = ? AND status <> 'refunded'",
+    [order.id]
+  );
+}
+
+// Keys only need to outlive client retries; clear day-old ones in small
+// batches, off the request path.
+async function pruneIdempotencyKeys() {
+  try {
+    await pool.query("DELETE FROM idempotency_keys WHERE created_at < NOW() - INTERVAL 1 DAY LIMIT 500");
+  } catch (error) {
+    console.error("Idempotency key cleanup failed:", error.message);
+  }
+}
 
 const customerOrder = (order, items = []) => ({
   ...order,
@@ -23,61 +74,116 @@ const customerOrder = (order, items = []) => ({
 
 export class OrderService {
   // ─── Checkout ───────────────────────────────────────────────────────────────
-  static async checkout({ email, shipping_address, payment_method = "cod", promo_code, guestToken, userId }) {
+  //
+  // Concurrency model (MySQL/MariaDB InnoDB, REPEATABLE READ):
+  //
+  //  • Idempotency — if the client sends an Idempotency-Key, its row is
+  //    inserted FIRST inside the transaction. A duplicate request with the
+  //    same key blocks on that unique index until the first request commits,
+  //    then hits ER_DUP_ENTRY and is answered with the stored result of the
+  //    original order. If the first request fails, its key row is rolled back
+  //    with everything else and the retry simply runs normally.
+  //
+  //  • Last-item races — every product in the cart is locked with SELECT …
+  //    FOR UPDATE (always in ascending id order, so two checkouts can't lock
+  //    the same products in opposite orders and deadlock). Whoever gets the
+  //    lock first buys the item; the other waits, then re-reads the committed
+  //    stock and is told it's sold out. The stock UPDATE is additionally
+  //    guarded (`stock_quantity >= ?`) and the table has a CHECK constraint,
+  //    so stock can't go negative even if a future code path forgets a lock.
+  //
+  //  • Deadlocks / lock timeouts are retried by withTransaction().
+  static async checkout({ email, shipping_address, payment_method = "cod", promo_code, guestToken, userId, idempotencyKey }) {
     const normalizedEmail = String(email || "").trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) throw Object.assign(new Error("A valid email address is required"), { status: 400 });
     if (!guestToken || guestToken.length > 100) throw Object.assign(new Error("A guest cart token is required"), { status: 400 });
     if (!shipping_address || typeof shipping_address !== "object") throw Object.assign(new Error("Shipping address is required"), { status: 400 });
     if (!["cod", "jazzcash", "easypaisa"].includes(payment_method)) throw Object.assign(new Error("Choose JazzCash, Easypaisa, or cash on delivery"), { status: 400 });
 
-    const connection = await pool.getConnection();
-    try {
-      await connection.beginTransaction();
-
-      // Logged-in shoppers have their cart keyed by user_id, not guest_token
-      // (see CartService.getCartId) — look it up the same way here, or a
-      // signed-in user's non-empty cart would look empty to checkout.
-      const cartId = await CartService.getCartId(guestToken, userId);
-
-      const [items] = await connection.query(`
-        SELECT ci.product_id, ci.quantity, p.price, p.stock_quantity, p.name
-        FROM cart_items ci JOIN products p ON ci.product_id = p.id
-        WHERE ci.cart_id = ? FOR UPDATE
-      `, [cartId]);
-      if (items.length === 0) throw Object.assign(new Error("Cart is empty"), { status: 400 });
-
-      let subtotal = 0;
-      for (const item of items) {
-        if (item.stock_quantity < item.quantity) {
-          throw Object.assign(new Error(`Not enough stock for "${item.name}" (available: ${item.stock_quantity})`), { status: 400 });
+    const idempotency = idempotencyKey
+      ? {
+          key: idempotencyKey,
+          // Keys only ever match within the same customer.
+          scope: userId ? `user:${userId}` : `guest:${sha256(guestToken)}`,
+          requestHash: sha256(JSON.stringify({ email: normalizedEmail, shipping_address, payment_method, promo_code: promo_code || null })),
         }
-        subtotal += parseFloat(item.price) * item.quantity;
-      }
+      : null;
 
-      const taxAmount = 0;
-      // Shipping is server-computed from the admin-configurable settings
-      // (never trusted from the client) so the flat rate and free-shipping
-      // threshold set in the admin panel are actually honoured at checkout.
-      const [[shippingSettingRow]] = await connection.query(
-        "SELECT setting_value FROM store_settings WHERE setting_key = 'shipping'"
-      );
-      const rawShipping = shippingSettingRow?.setting_value;
-      const shippingSettings = typeof rawShipping === "string" ? JSON.parse(rawShipping) : rawShipping || {};
-      const flatRate = Number(shippingSettings.flatRate ?? 200);
-      const freeThreshold = Number(shippingSettings.freeThreshold ?? 0);
-      const shippingCost = freeThreshold > 0 && subtotal >= freeThreshold ? 0 : flatRate;
-      let discountAmount = 0;
-      let appliedPromo = null;
+    // Logged-in shoppers have their cart keyed by user_id, not guest_token
+    // (see CartService.getCartId) — look it up the same way here, or a
+    // signed-in user's non-empty cart would look empty to checkout.
+    const cartId = await CartService.getCartId(guestToken, userId);
 
-      if (promo_code) {
-        const [promos] = await connection.query(
-          "SELECT * FROM promotions WHERE code = ? AND is_active = TRUE FOR UPDATE",
-          [promo_code.toUpperCase()]
+    let result;
+    try {
+      result = await withTransaction(async (connection) => {
+        // 1) Claim the idempotency key (blocks concurrent duplicates).
+        let idempotencyRowId = null;
+        if (idempotency) {
+          const [claim] = await connection.query(
+            "INSERT INTO idempotency_keys (scope, idem_key, request_hash) VALUES (?, ?, ?)",
+            [idempotency.scope, idempotency.key, idempotency.requestHash]
+          );
+          idempotencyRowId = claim.insertId;
+        }
+
+        // 2) Lock the cart lines, then the products they reference — in a
+        //    fixed (ascending id) order.
+        const [lines] = await connection.query(
+          "SELECT product_id, quantity FROM cart_items WHERE cart_id = ? ORDER BY product_id FOR UPDATE",
+          [cartId]
         );
-        if (promos.length > 0) {
+        if (lines.length === 0) throw Object.assign(new Error("Your bag is empty"), { status: 400 });
+
+        const [products] = await connection.query(
+          "SELECT id, name, price, stock_quantity, status FROM products WHERE id IN (?) ORDER BY id FOR UPDATE",
+          [lines.map((line) => line.product_id)]
+        );
+        const productById = new Map(products.map((product) => [product.id, product]));
+
+        // 3) Validate against the locked, committed values.
+        const items = [];
+        let subtotal = 0;
+        for (const line of lines) {
+          const product = productById.get(line.product_id);
+          if (!product || product.status !== "active") {
+            throw Object.assign(new Error(`"${product?.name || "An item in your bag"}" is no longer available`), { status: 409 });
+          }
+          if (product.stock_quantity < line.quantity) {
+            const message = product.stock_quantity > 0
+              ? `Only ${product.stock_quantity} left of "${product.name}" — please update your bag`
+              : `"${product.name}" just sold out`;
+            throw Object.assign(new Error(message), { status: 409 });
+          }
+          items.push({ product_id: product.id, quantity: line.quantity, price: product.price });
+          subtotal += parseFloat(product.price) * line.quantity;
+        }
+
+        const taxAmount = 0;
+        // Shipping is server-computed from the admin-configurable settings
+        // (never trusted from the client).
+        const [[shippingSettingRow]] = await connection.query(
+          "SELECT setting_value FROM store_settings WHERE setting_key = 'shipping'"
+        );
+        const rawShipping = shippingSettingRow?.setting_value;
+        const shippingSettings = typeof rawShipping === "string" ? JSON.parse(rawShipping) : rawShipping || {};
+        const flatRate = Number(shippingSettings.flatRate ?? 200);
+        const freeThreshold = Number(shippingSettings.freeThreshold ?? 0);
+        const shippingCost = freeThreshold > 0 && subtotal >= freeThreshold ? 0 : flatRate;
+
+        // 4) Promo — the promotion row is locked too, so a code with a usage
+        //    limit can't be redeemed past that limit by simultaneous orders.
+        let discountAmount = 0;
+        let appliedPromo = null;
+        if (promo_code) {
+          const [promos] = await connection.query(
+            "SELECT * FROM promotions WHERE code = ? AND is_active = TRUE FOR UPDATE",
+            [String(promo_code).toUpperCase()]
+          );
           const promo = promos[0];
           const now = new Date();
           const valid =
+            promo &&
             (!promo.expires_at || new Date(promo.expires_at) > now) &&
             (!promo.max_uses || promo.used_count < promo.max_uses) &&
             subtotal >= parseFloat(promo.min_order_amount);
@@ -90,50 +196,89 @@ export class OrderService {
             await connection.query("UPDATE promotions SET used_count = used_count + 1 WHERE id = ?", [promo.id]);
           }
         }
-      }
 
-      const totalAmount = parseFloat((subtotal + taxAmount + shippingCost - discountAmount).toFixed(2));
+        const totalAmount = parseFloat((subtotal + taxAmount + shippingCost - discountAmount).toFixed(2));
 
-      for (const item of items) {
-        await connection.query("UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ?", [item.quantity, item.product_id]);
-      }
+        // 5) Take the stock. Guarded so it can only succeed if enough is left.
+        for (const item of items) {
+          const [update] = await connection.query(
+            "UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?",
+            [item.quantity, item.product_id, item.quantity]
+          );
+          if (update.affectedRows !== 1) {
+            throw Object.assign(new Error("An item in your bag just sold out — please review your bag"), { status: 409 });
+          }
+        }
 
-      const [orderRes] = await connection.query(
-        `INSERT INTO orders (user_id, email, total_amount, subtotal, tax_amount, shipping_cost, discount_amount, promo_code, status, shipping_address)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
-        [userId || null, normalizedEmail, totalAmount, subtotal, taxAmount, shippingCost, discountAmount, appliedPromo, JSON.stringify(shipping_address)]
-      );
-      const orderId = orderRes.insertId;
-
-      for (const item of items) {
-        await connection.query(
-          "INSERT INTO order_items (order_id, product_id, quantity, price_at_purchase) VALUES (?, ?, ?, ?)",
-          [orderId, item.product_id, item.quantity, item.price]
+        const [orderRes] = await connection.query(
+          `INSERT INTO orders (user_id, email, total_amount, subtotal, tax_amount, shipping_cost, discount_amount, promo_code, status, shipping_address)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+          [userId || null, normalizedEmail, totalAmount, subtotal, taxAmount, shippingCost, discountAmount, appliedPromo, JSON.stringify(shipping_address)]
         );
+        const orderId = orderRes.insertId;
+
+        await connection.query(
+          "INSERT INTO order_items (order_id, product_id, quantity, price_at_purchase) VALUES ?",
+          [items.map((item) => [orderId, item.product_id, item.quantity, item.price])]
+        );
+
+        const paymentToken = payment_method === "cod" ? null : crypto.randomBytes(32).toString("hex");
+        const [paymentResult] = await connection.query(
+          "INSERT INTO payments (order_id, amount, method, status, payment_token) VALUES (?, ?, ?, 'pending', ?)",
+          [orderId, totalAmount, payment_method, paymentToken]
+        );
+
+        await connection.query("DELETE FROM cart_items WHERE cart_id = ?", [cartId]);
+
+        const response = {
+          orderId,
+          payment: { id: paymentResult.insertId, method: payment_method, token: paymentToken },
+          summary: { subtotal, tax: taxAmount, shipping: shippingCost, discount: discountAmount, total: totalAmount, promo: appliedPromo },
+        };
+
+        // 6) Record the outcome against the key, in the same transaction.
+        if (idempotencyRowId) {
+          await connection.query(
+            "UPDATE idempotency_keys SET order_id = ?, response_json = ? WHERE id = ?",
+            [orderId, JSON.stringify(response), idempotencyRowId]
+          );
+        }
+
+        return { ...response, email: normalizedEmail, totalAmount };
+      });
+    } catch (error) {
+      // The key already exists — this is a repeat of an earlier checkout.
+      if (idempotency && error.code === "ER_DUP_ENTRY" && String(error.sqlMessage).includes("uniq_idempotency_scope_key")) {
+        return OrderService.replayCheckout(idempotency);
       }
-
-      const paymentToken = payment_method === "cod" ? null : crypto.randomBytes(32).toString("hex");
-      const [paymentResult] = await connection.query(
-        "INSERT INTO payments (order_id, amount, method, status, payment_token) VALUES (?, ?, ?, 'pending', ?)",
-        [orderId, totalAmount, payment_method, paymentToken]
-      );
-
-      await connection.query("DELETE FROM cart_items WHERE cart_id = ?", [cartId]);
-      await connection.commit();
-
-      sendOrderConfirmationEmail(normalizedEmail, orderId, totalAmount);
-
-      return {
-        orderId,
-        payment: { id: paymentResult.insertId, method: payment_method, token: paymentToken },
-        summary: { subtotal, tax: taxAmount, shipping: shippingCost, discount: discountAmount, total: totalAmount, promo: appliedPromo },
-      };
-    } catch (err) {
-      await connection.rollback();
-      throw err;
-    } finally {
-      connection.release();
+      throw error;
     }
+
+    sendOrderConfirmationEmail(result.email, result.orderId, result.totalAmount);
+    void pruneIdempotencyKeys();
+
+    const { email: _email, totalAmount: _total, ...response } = result;
+    return { ...response, replayed: false };
+  }
+
+  // Answers a repeated checkout with the order the first request created.
+  static async replayCheckout({ scope, key, requestHash }) {
+    const [rows] = await pool.query(
+      "SELECT request_hash, order_id, response_json FROM idempotency_keys WHERE scope = ? AND idem_key = ?",
+      [scope, key]
+    );
+    const row = rows[0];
+    if (!row?.response_json) {
+      // Shouldn't happen: the key and its result are written in one transaction.
+      throw Object.assign(new Error("This order is still being placed. Please wait a moment."), { status: 409 });
+    }
+    if (row.request_hash !== requestHash) {
+      throw Object.assign(
+        new Error(`Your order #${row.order_id} was already placed from this checkout. Check your email or your orders.`),
+        { status: 409, orderId: row.order_id }
+      );
+    }
+    return { ...JSON.parse(row.response_json), replayed: true };
   }
 
   // ─── Customer order list ─────────────────────────────────────────────────────
@@ -162,31 +307,16 @@ export class OrderService {
     return { ...customerOrder(orders[0], items), payment: payments[0] || null, shipment: shipments[0] || null };
   }
 
-  // ─── Cancel order ────────────────────────────────────────────────────────────
+  // ─── Cancel order (customer) ─────────────────────────────────────────────────
   static async cancel(orderId, userId) {
-    const connection = await pool.getConnection();
-    try {
-      await connection.beginTransaction();
+    await withTransaction(async (connection) => {
+      // Lock the order first: a customer cancelling while an admin changes
+      // the status (or verifies payment) is serialised on this row.
       const [orders] = await connection.query("SELECT * FROM orders WHERE id = ? AND user_id = ? FOR UPDATE", [orderId, userId]);
       if (!orders.length) throw Object.assign(new Error("Order not found"), { status: 404 });
       if (orders[0].status !== "pending") throw Object.assign(new Error("Only pending orders can be cancelled"), { status: 400 });
-
-      const [items] = await connection.query("SELECT product_id, quantity FROM order_items WHERE order_id = ?", [orderId]);
-      for (const item of items) {
-        await connection.query("UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?", [item.quantity, item.product_id]);
-      }
-      if (orders[0].promo_code) {
-        await connection.query("UPDATE promotions SET used_count = GREATEST(used_count - 1, 0) WHERE code = ?", [orders[0].promo_code]);
-      }
-      await connection.query("UPDATE orders SET status = 'cancelled' WHERE id = ?", [orderId]);
-      await connection.query("UPDATE payments SET status = 'refunded' WHERE order_id = ?", [orderId]);
-      await connection.commit();
-    } catch (err) {
-      await connection.rollback();
-      throw err;
-    } finally {
-      connection.release();
-    }
+      await releaseOrder(connection, orders[0]);
+    });
   }
 
   // ─── Admin: all orders ────────────────────────────────────────────────────────
@@ -213,9 +343,27 @@ export class OrderService {
   }
 
   // ─── Admin: update status ────────────────────────────────────────────────────
+  // Orders only move forward. Cancelling puts the stock (and any promo use)
+  // back exactly once; a cancelled or delivered order is final, so stock can
+  // never be restored twice or silently double-counted.
   static async updateStatus(orderId, status) {
-    const validStatuses = ["pending", "processing", "shipped", "delivered", "cancelled"];
-    if (!validStatuses.includes(status)) throw Object.assign(new Error("Invalid status"), { status: 400 });
-    await pool.query("UPDATE orders SET status = ? WHERE id = ?", [status, orderId]);
+    if (!ORDER_TRANSITIONS[status]) throw Object.assign(new Error("Invalid status"), { status: 400 });
+
+    await withTransaction(async (connection) => {
+      const [orders] = await connection.query("SELECT * FROM orders WHERE id = ? FOR UPDATE", [orderId]);
+      const order = orders[0];
+      if (!order) throw Object.assign(new Error("Order not found"), { status: 404 });
+      if (order.status === status) return; // already there — nothing to do
+
+      if (!ORDER_TRANSITIONS[order.status].includes(status)) {
+        throw Object.assign(
+          new Error(`A ${order.status} order can't be moved to ${status}.`),
+          { status: 409 }
+        );
+      }
+
+      if (status === "cancelled") await releaseOrder(connection, order);
+      else await connection.query("UPDATE orders SET status = ? WHERE id = ?", [status, orderId]);
+    });
   }
 }

@@ -197,6 +197,12 @@ export class ProductService {
     }
   }
 
+  // The product's currently saved video (null if none / no such product).
+  static async getVideoUrl(id) {
+    const [rows] = await pool.query("SELECT video_url FROM products WHERE id = ?", [id]);
+    return rows[0]?.video_url || null;
+  }
+
   static async deleteProduct(id) {
     // product_images rows are removed automatically via ON DELETE CASCADE.
     const [result] = await pool.query("DELETE FROM products WHERE id = ?", [id]);

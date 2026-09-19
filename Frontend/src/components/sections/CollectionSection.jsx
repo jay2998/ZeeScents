@@ -45,6 +45,8 @@ const CollectionSection = () => {
               title2={card.title2}
               priceFrom={card.priceFrom}
               priceTo={card.priceTo}
+              description={card.description}
+              link={card.link}
               reverse={!!card.reverse}
             />
           );

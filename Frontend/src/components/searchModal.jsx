@@ -4,6 +4,7 @@ import { Search, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { fetchProductsRequest } from "../api/productsApi";
 import { resolveImg } from "../utils/resolveImg";
+import FramedImage from "./ui/FramedImage";
 import { formatPrice } from "../utils/price";
 
 const TRENDING = ["Oud", "Vanilla", "Rose", "Citrus"];
@@ -110,10 +111,11 @@ const SearchModal = ({ isOpen, onClose }) => {
                           onClick={onClose}
                           className="flex items-center gap-3 py-3 hover:bg-gray-50"
                         >
-                          <img
+                          <FramedImage
                             src={resolveImg(product.image_url)}
                             alt={product.name}
-                            className="h-12 w-12 shrink-0 rounded-lg object-cover bg-gray-100"
+                            depth={false}
+                            className="h-12 w-12 shrink-0 rounded-lg bg-gray-100"
                           />
                           <div className="flex-1 min-w-0">
                             <p className="truncate text-sm font-medium text-gray-900">{product.name}</p>

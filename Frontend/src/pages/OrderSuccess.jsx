@@ -3,6 +3,7 @@ import { useSelector } from "react-redux";
 import { Package } from "lucide-react";
 import { formatPrice } from "../utils/price";
 import { resolveImg } from "../utils/resolveImg";
+import FramedImage from "../components/ui/FramedImage";
 import PageHeader from "../components/layout/PageHeader";
 
 const OrderSuccess = () => {
@@ -52,6 +53,7 @@ const OrderSuccess = () => {
       <div className="page-inner max-w-3xl">
         <PageHeader
           eyebrow="Confirmed"
+          breadcrumbs={[{ label: "Bag", to: "/cart" }, { label: "Order confirmed" }]}
           title="Order Confirmed"
           subtitle={`Thank you — your order has been placed successfully. A confirmation has been sent to ${
             order.contact?.email || "your email"
@@ -93,7 +95,8 @@ const OrderSuccess = () => {
               >
                 {/* Resolved backend image */}
                 <div className="flex h-16 w-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white">
-                  <img
+                  <FramedImage
+                    depth={false}
                     src={resolveImg(
                       item.image ||
                         item.image_url ||
@@ -107,14 +110,7 @@ const OrderSuccess = () => {
                       item.name ||
                       "Product"
                     }
-                    className="h-full w-full object-cover"
-                    loading="lazy"
-                    onError={(e) => {
-                      console.error(
-                        "OrderSuccess image failed:",
-                        e.currentTarget.src
-                      );
-                    }}
+                    className="h-full w-full"
                   />
                 </div>
 

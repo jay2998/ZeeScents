@@ -1,15 +1,14 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
+import { scrollToImmediate } from "../utils/smoothScroll";
 
 const ScrollToTop = () => {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    window.scrollTo({
-      top: 0,
-      left: 0,
-      behavior: "instant",
-    });
+    // Goes through Lenis when it's running, so a glide still in progress
+    // from the previous page can't carry on after the jump.
+    scrollToImmediate(0);
   }, [pathname]);
 
   return null;

@@ -1,5 +1,7 @@
-import { useState, useEffect, useRef, useId } from "react";
+import { useState, useEffect, useRef, useId, useCallback } from "react";
 import { Link } from "react-router-dom";
+import FramedImage from "../ui/FramedImage";
+import Breadcrumbs from "../ui/Breadcrumbs";
 
 const PAGE_HERO_PADDING = "page-x";
 const INNER_MODES = ["contact", "about", "shop"];
@@ -20,8 +22,12 @@ const HeroSection = ({
   mobileImagePosition,
   textAlign = "left",
   overlay = 55,
+  ready = true,
 }) => {
   const [isLoaded, setIsLoaded] = useState(false);
+  const [loadedImage, setLoadedImage] = useState(null);
+  const imageLoaded = Boolean(image) && loadedImage === image;
+  const handleImageLoad = useCallback((event) => setLoadedImage(event.currentTarget.getAttribute("src")), []);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const sectionRef = useRef(null);
   const rawId = useId();
@@ -43,10 +49,13 @@ const HeroSection = ({
   };
   const badgeLabel = badge?.label || pageModeDefaultBadge[mode];
 
+  // Text animates in only once the page's real (CMS) content is known, so a
+  // first visit never flashes placeholder copy that's about to be replaced.
   useEffect(() => {
+    if (!ready) return undefined;
     const timer = setTimeout(() => setIsLoaded(true), 100);
     return () => clearTimeout(timer);
-  }, []);
+  }, [ready]);
 
   useEffect(() => {
     if (!isHomeHero) return;
@@ -68,26 +77,31 @@ const HeroSection = ({
       ref={sectionRef}
       className="relative -mt-16 flex h-[100svh] w-full overflow-hidden bg-[#050505] md:-mt-20 md:h-[100dvh]"
     >
-      <div className="absolute inset-0 z-0 h-full w-full">
-        <img
+      {/* Nothing is painted until the real image has loaded — the dark
+          backdrop holds the space — and the image is framed so an upload of
+          any shape shows in full (see FramedImage). */}
+      {image && (
+        <FramedImage
+          key={image}
           src={image}
-          alt=""
           loading="eager"
-          decoding="async"
-          sizes="100vw"
-          className={`${heroImgClass} h-full w-full max-w-full object-cover transition-all duration-[1.4s] ease-out ${
-            isLoaded ? "scale-100 opacity-100" : "scale-110 opacity-0"
+          fetchPriority="high"
+          tolerance={0.08}
+          depth={false}
+          onLoad={handleImageLoad}
+          imgClassName={heroImgClass}
+          position={mobileImagePosition ? undefined : imagePosition}
+          className={`absolute inset-0 z-0 transition-[opacity,scale] duration-[1.4s] ease-out ${
+            imageLoaded ? "scale-100 opacity-100" : "scale-110 opacity-0"
           }`}
           style={{
-            objectPosition: mobileImagePosition ? undefined : imagePosition,
-            transform: isHomeHero && isLoaded
-              ? `translate(${mousePos.x * -0.5}px, ${mousePos.y * -0.5}px) scale(1)`
+            transform: isHomeHero && imageLoaded
+              ? `translate(${mousePos.x * -0.5}px, ${mousePos.y * -0.5}px)`
               : undefined,
-            transition: "transform 0.6s ease-out, opacity 1.4s ease-out",
+            transition: "transform 0.6s ease-out, opacity 1.4s ease-out, scale 1.4s ease-out",
           }}
-          onLoad={() => setIsLoaded(true)}
         />
-      </div>
+      )}
 
       <div
         className="absolute inset-0 z-[1]"
@@ -112,6 +126,13 @@ const HeroSection = ({
         className={`relative z-10 mr-auto flex w-full max-w-7xl flex-col justify-center ${PAGE_HERO_PADDING} pt-20 ${alignClass}`}
       >
         <div className="w-full max-w-3xl xl:max-w-4xl">
+          {isInner && (
+            <Breadcrumbs
+              tone="light"
+              items={[{ label: pageModeDefaultBadge[mode] }]}
+              className={`mb-6 transition-all duration-700 ${isLoaded ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"}`}
+            />
+          )}
           {badgeLabel && (
             <div
               className={`mb-6 inline-flex items-center gap-2.5 rounded-full border border-white/10 px-1.5 py-1.5 backdrop-blur-md transition-all duration-700 sm:mb-8 ${

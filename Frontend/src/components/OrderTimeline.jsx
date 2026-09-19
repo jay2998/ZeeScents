@@ -1,5 +1,4 @@
 import { Check, Clock, X } from "lucide-react";
-import { resolveImg } from "../utils/resolveImg";
 
 // A small, dependency-free timeline for order tracking. Mirrors the shape of
 // the shadcn Timeline component (items with id/title/description/timestamp/
@@ -8,6 +7,7 @@ import { resolveImg } from "../utils/resolveImg";
 // @radix-ui/react-scroll-area here, so those weren't pulled in.
 //
 // item.status: "completed" | "active" | "pending" | "error"
+// item.content: optional node rendered under the description (e.g. a map).
 
 const STATUS_ICON_WRAPPER = {
   completed: "border-black bg-black text-white",
@@ -70,6 +70,7 @@ export const OrderTimeline = ({ items, className = "" }) => {
                 {item.description}
               </p>
             )}
+            {item.content && <div className="mt-3">{item.content}</div>}
           </div>
         </div>
       ))}

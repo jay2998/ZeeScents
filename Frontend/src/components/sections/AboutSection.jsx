@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { getCmsSection } from "../../utils/cms";
 import { resolveImg } from "../../utils/resolveImg";
+import FramedImage from "../ui/FramedImage";
 
 const ICONS = {
   1: <InfinityIcon size={18} strokeWidth={1.5} className="text-white" />,
@@ -80,11 +81,10 @@ const AboutSection = () => {
               }}
               className="relative aspect-[3/4] min-h-[280px] cursor-pointer overflow-hidden rounded-2xl"
             >
-              <img
+              <FramedImage
                 src={resolveImg(card.image)}
                 alt={card.label || "ZeeScents"}
-                className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 hover:scale-105"
-                loading="lazy"
+                className="absolute inset-0 transition-transform duration-700 hover:scale-105"
               />
 
               <div

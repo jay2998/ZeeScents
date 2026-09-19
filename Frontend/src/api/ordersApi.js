@@ -1,7 +1,11 @@
 import apiClient from "./apiClient";
 
-export const checkoutRequest = async (checkoutData) => {
-  const response = await apiClient.post("/orders/checkout", checkoutData);
+// idempotencyKey: one per checkout attempt, reused on retries, so the same
+// order can never be placed twice (see backend OrderService.checkout).
+export const checkoutRequest = async (checkoutData, { idempotencyKey } = {}) => {
+  const response = await apiClient.post("/orders/checkout", checkoutData, {
+    headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+  });
   return response.data;
 };
 

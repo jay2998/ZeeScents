@@ -41,6 +41,7 @@ const TermsOfService = () => {
       <div className="page-inner">
         <PageHeader
           eyebrow="Legal"
+          breadcrumbs={[{ label: "Terms of service" }]}
           title="Terms of Service"
           subtitle="Last updated September 2026 — the terms governing your use of ZeeScents."
         />

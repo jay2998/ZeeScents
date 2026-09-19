@@ -1,23 +1,32 @@
 import pool from "../../config/db.js";
+import { withTransaction } from "../../utils/transaction.js";
 
 export class CartService {
+  // Get-or-create is a single atomic upsert: a first visit fires several
+  // cart requests at once, and a plain "SELECT, then INSERT if missing" let
+  // two of them both insert (one failing on the unique key). With
+  // ON DUPLICATE KEY … LAST_INSERT_ID(id), the loser just gets the existing
+  // cart's id. Relies on the unique keys on carts.guest_token and (from
+  // migration 020) carts.user_id.
   static async getOrCreateGuestCart(guestToken) {
     if (!guestToken || guestToken.length > 100) throw new Error("A guest cart token is required");
-    let [carts] = await pool.query("SELECT id FROM carts WHERE guest_token = ?", [guestToken]);
-    if (carts.length === 0) {
-      const [result] = await pool.query("INSERT INTO carts (guest_token) VALUES (?)", [guestToken]);
-      return result.insertId;
-    }
-    return carts[0].id;
+    const [carts] = await pool.query("SELECT id FROM carts WHERE guest_token = ?", [guestToken]);
+    if (carts.length) return carts[0].id;
+    const [result] = await pool.query(
+      "INSERT INTO carts (guest_token) VALUES (?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
+      [guestToken]
+    );
+    return result.insertId;
   }
 
   static async getOrCreateUserCart(userId) {
-    let [carts] = await pool.query("SELECT id FROM carts WHERE user_id = ?", [userId]);
-    if (carts.length === 0) {
-      const [result] = await pool.query("INSERT INTO carts (user_id) VALUES (?)", [userId]);
-      return result.insertId;
-    }
-    return carts[0].id;
+    const [carts] = await pool.query("SELECT id FROM carts WHERE user_id = ?", [userId]);
+    if (carts.length) return carts[0].id;
+    const [result] = await pool.query(
+      "INSERT INTO carts (user_id) VALUES (?) ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)",
+      [userId]
+    );
+    return result.insertId;
   }
 
   static async getCartId(guestToken, userId) {
@@ -27,7 +36,7 @@ export class CartService {
 
   static async getCartItems(cartId) {
     const [items] = await pool.query(`
-      SELECT ci.id, ci.quantity, p.id as product_id, p.name, p.price, p.image_url, p.stock_quantity
+      SELECT ci.id, ci.quantity, p.id as product_id, p.name, p.slug, p.price, p.image_url, p.stock_quantity
       FROM cart_items ci
       JOIN products p ON ci.product_id = p.id
       WHERE ci.cart_id = ?
@@ -35,31 +44,35 @@ export class CartService {
     return items;
   }
 
+  // Adding to the bag is one atomic upsert, then a check of the resulting
+  // quantity — all in a transaction. Two quick "Add to bag" clicks used to
+  // read the same old quantity and overwrite each other (or collide on the
+  // unique (cart_id, product_id) key); now they're applied one after the
+  // other. Adding doesn't reserve stock — checkout re-checks it under lock.
   static async addItem(cartId, productId, quantity = 1) {
-    const [products] = await pool.query("SELECT stock_quantity FROM products WHERE id = ?", [productId]);
-    if (products.length === 0) {
-      const error = new Error("Product not found");
-      error.status = 404;
-      throw error;
-    }
-    if (products[0].stock_quantity < quantity) {
-      const error = new Error("Not enough stock");
-      error.status = 400;
-      throw error;
-    }
-
-    const [existing] = await pool.query("SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ?", [cartId, productId]);
-    if (existing.length > 0) {
-      const newQuantity = existing[0].quantity + quantity;
-      if (products[0].stock_quantity < newQuantity) {
-        const error = new Error("Not enough stock");
-        error.status = 400;
-        throw error;
+    await withTransaction(async (connection) => {
+      const [products] = await connection.query("SELECT name, stock_quantity, status FROM products WHERE id = ?", [productId]);
+      const product = products[0];
+      if (!product || product.status !== "active") {
+        throw Object.assign(new Error("This product is no longer available"), { status: 404 });
       }
-      await pool.query("UPDATE cart_items SET quantity = ? WHERE id = ?", [newQuantity, existing[0].id]);
-    } else {
-      await pool.query("INSERT INTO cart_items (cart_id, product_id, quantity) VALUES (?, ?, ?)", [cartId, productId, quantity]);
-    }
+
+      await connection.query(
+        `INSERT INTO cart_items (cart_id, product_id, quantity) VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)`,
+        [cartId, productId, quantity]
+      );
+      const [[line]] = await connection.query(
+        "SELECT quantity FROM cart_items WHERE cart_id = ? AND product_id = ?",
+        [cartId, productId]
+      );
+      if (line.quantity > product.stock_quantity) {
+        const message = product.stock_quantity > 0
+          ? `Only ${product.stock_quantity} of "${product.name}" available`
+          : `"${product.name}" is sold out`;
+        throw Object.assign(new Error(message), { status: 409 }); // rolls the upsert back
+      }
+    });
   }
 
   static async updateItem(cartId, itemId, quantity) {

@@ -6,7 +6,7 @@ import { Heart, Trash2 } from "lucide-react";
 import { removeFromWishlist } from "../features/wishlist/wishlistSlice";
 import { fetchWishlist, removeFromWishlistThunk } from "../features/wishlist/wishlistThunks";
 import { addToCartThunk as addToCart } from "../features/cart/cartThunks";
-import { openCart, openLogin } from "../store/slice/Uislice";
+import { openCart } from "../store/slice/Uislice";
 import PageHeader from "../components/layout/PageHeader";
 import SampleProduct from "../components/SampleProduct";
 
@@ -33,17 +33,16 @@ const Wishlist = () => {
     }
   };
 
-  const handleMoveToBag = (product) => {
-    if (!isAuthenticated) {
-      dispatch(openLogin());
-      return;
+  // Guests can add to bag too (the API keeps a guest cart). Only take the
+  // item off the wishlist once it's actually in the bag.
+  const handleMoveToBag = async (product) => {
+    try {
+      await dispatch(addToCart({ productId: product.id, quantity: 1 })).unwrap();
+      handleRemove(product);
+      dispatch(openCart());
+    } catch {
+      // Cart slice keeps the error; the item simply stays on the wishlist.
     }
-
-    dispatch(
-      addToCart({ productId: product.id, quantity: 1 }),
-    );
-    handleRemove(product);
-    dispatch(openCart());
   };
 
   return (
@@ -51,29 +50,32 @@ const Wishlist = () => {
       <div className="page-inner">
         <PageHeader
           eyebrow="Saved"
+          breadcrumbs={[{ label: "Wishlist" }]}
           title="Your Wishlist"
-          subtitle="Pieces you're keeping close — move them to your bag whenever you're ready."
+          subtitle="Fragrances you're keeping close. Move them to your bag whenever you're ready."
         />
 
         {wishlistProducts.length === 0 ? (
           <div className="flex flex-col items-center gap-4 rounded-2xl bg-[#f8f8f8] py-20 text-center">
             <Heart size={28} className="text-black/30" />
-            <p className="text-black/60">Nothing saved here yet.</p>
+            <p className="text-black/60">Nothing saved here yet. Tap the heart on any fragrance to keep it here.</p>
             <Link to="/shops" className="text-sm font-medium text-black underline">
-              Discover pieces you'll love
+              Browse fragrances
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:gap-x-6 lg:grid-cols-3">
             {wishlistProducts.map((product) => (
               <div key={product.slug} className="flex flex-col gap-3">
                 <SampleProduct {...product} />
                 <div className="flex items-center gap-2 px-1">
                   <button
+                    type="button"
                     onClick={() => handleMoveToBag(product)}
-                    className="flex-1 rounded-full bg-black py-3 text-[13px] font-medium text-white transition hover:bg-black/90"
+                    disabled={Number(product.stock_quantity ?? 0) <= 0}
+                    className="flex-1 rounded-full bg-black py-3 text-[13px] font-medium text-white transition hover:bg-black/90 disabled:cursor-not-allowed disabled:bg-black/20"
                   >
-                    Move to Bag
+                    {Number(product.stock_quantity ?? 0) <= 0 ? "Sold out" : "Move to bag"}
                   </button>
                   <button
                     aria-label="Remove from wishlist"

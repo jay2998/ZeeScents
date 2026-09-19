@@ -8,7 +8,7 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "How do I place an order?",
-        a: "Browse the shop, choose a product, select your size and color, then add it to your bag. When you're ready, head to your bag and proceed to checkout.",
+        a: "Browse the shop, open a fragrance (or use the quick view) and add it to your bag. When you're ready, open your bag and proceed to checkout. You don't need an account to order.",
       },
       {
         q: "Can I change or cancel my order after placing it?",
@@ -25,15 +25,15 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "How long does shipping take?",
-        a: "Standard shipping takes 5–7 business days. Express shipping arrives in 2–3 business days. Delivery estimates are shown at checkout before you place your order.",
+        a: "Orders are delivered nationwide, usually within 5–7 business days of confirmation.",
       },
       {
         q: "Is shipping free?",
-        a: "Yes — standard shipping is free on all orders over $150. Orders below that threshold have a flat shipping fee calculated at checkout.",
+        a: "Orders above our free-shipping amount ship free — your bag shows how close you are. Below that, a flat delivery fee is added at checkout.",
       },
       {
         q: "Do you ship internationally?",
-        a: "We currently ship within the countries listed at checkout. If your country isn't listed, join our newsletter for updates on new shipping regions.",
+        a: "We currently deliver within Pakistan. Join our newsletter for updates on new delivery regions.",
       },
     ],
   },
@@ -42,11 +42,11 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "What is your return policy?",
-        a: "We offer easy, hassle-free returns within 30 days of delivery, provided items are unworn, unwashed, and have their original tags attached.",
+        a: "We offer easy, hassle-free returns within 30 days of delivery, provided the fragrance is unused and in its original, sealed packaging.",
       },
       {
         q: "How do I start a return?",
-        a: "Go to your Orders page, select the order, and choose 'Start a Return'. You'll receive a prepaid return label by email.",
+        a: "Contact us through the Contact page with your order number, and we'll arrange the return with you.",
       },
       {
         q: "When will I get my refund?",
@@ -55,19 +55,11 @@ const FAQ_SECTIONS = [
     ],
   },
   {
-    category: "Sizing",
+    category: "Fragrances",
     items: [
       {
-        q: "How do I find my size?",
-        a: "Each fragrance page lists the notes and scent family. Choose a discovery sample first if you are unsure which family suits you.",
-      },
-      {
-        q: "Do your sizes run true to size?",
-        a: "Most pieces run true to size with a relaxed cut. Fitted pieces are noted as such on the product page.",
-      },
-      {
-        q: "Can I exchange for a different size?",
-        a: "Yes — size exchanges are treated as a free return plus a new order, so you get the correct size shipped out as quickly as possible.",
+        q: "How do I choose a fragrance?",
+        a: "Each fragrance page lists its description and notes. If you're unsure, get in touch through the Contact page and we'll help you find a scent that suits you.",
       },
     ],
   },
@@ -76,7 +68,9 @@ const FAQ_SECTIONS = [
 const AccordionItem = ({ item, isOpen, onToggle }) => (
   <div className="border-b border-black/10">
     <button
+      type="button"
       onClick={onToggle}
+      aria-expanded={isOpen}
       className="flex w-full items-center justify-between gap-4 py-5 text-left"
     >
       <span className="text-[15px] font-medium text-black">{item.q}</span>
@@ -105,8 +99,9 @@ const FAQ = () => {
       <div className="page-inner">
         <PageHeader
           eyebrow="Support"
+          breadcrumbs={[{ label: "FAQ" }]}
           title="Frequently Asked Questions"
-          subtitle="Everything you need to know about ordering, shipping, returns, and sizing."
+          subtitle="Everything you need to know about ordering, delivery, returns, and choosing a scent."
         />
 
         <div className="flex flex-col gap-10">

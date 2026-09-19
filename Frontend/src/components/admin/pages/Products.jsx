@@ -14,6 +14,7 @@ import { useToast } from "../components/ui/Toast";
 import { getProducts, getCategories, saveProduct, deleteProduct } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
 import { resolveImg } from "../../../utils/resolveImg";
+import { ProductVideoField } from "../components/ProductVideoField";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
@@ -26,7 +27,8 @@ const STATUS_OPTIONS = [
 const MAX_IMAGES = 5;
 
 // images: [{ id, file?: File, url?: string (existing, from server), preview: string, isCover: boolean }]
-const emptyForm = { name: "", category_name: "", description: "", specifications: "", video_url: "", price: "", stock: "", status: "draft", sku: "", images: [] };
+// video: null | { file?: File (new upload), url?: string (already saved), preview: string }
+const emptyForm = { name: "", category_name: "", description: "", specifications: "", video: null, price: "", stock: "", status: "draft", sku: "", images: [] };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -38,6 +40,8 @@ export const Products = () => {
   const [status, setStatus] = useState("all");
   const [modal, setModal] = useState(null); // { mode: 'create' | 'edit', form }
   const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
+  const [videoPlayable, setVideoPlayable] = useState(true);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef(null);
@@ -59,7 +63,10 @@ export const Products = () => {
     requestAnimationFrame(() => nameInputRef.current?.focus());
   };
 
-  const openCreate = () => openModal({ mode: "create", form: emptyForm });
+  const openCreate = () => {
+    setVideoPlayable(true);
+    openModal({ mode: "create", form: emptyForm });
+  };
 
   const openEdit = (product) => {
     const existingImages = (product.images || (product.image_url ? [product.image_url] : [])).map((url, i) => ({
@@ -68,9 +75,16 @@ export const Products = () => {
       preview: resolveImg(url),
       isCover: i === 0,
     }));
+    setVideoPlayable(true);
     openModal({
       mode: "edit",
-      form: { ...product, price: String(product.price), stock: String(product.stock), images: existingImages },
+      form: {
+        ...product,
+        price: String(product.price),
+        stock: String(product.stock),
+        images: existingImages,
+        video: product.video_url ? { url: product.video_url, preview: resolveImg(product.video_url) } : null,
+      },
     });
   };
 
@@ -121,6 +135,10 @@ export const Products = () => {
     push("Add at least one product image.", "error");
     return;
   }
+  if (modal.form.video && !videoPlayable) {
+    push("This video can't be played in browsers. Replace or remove it before saving.", "error");
+    return;
+  }
   setSaving(true);
   try {
     const { images, ...rest } = modal.form;
@@ -134,17 +152,22 @@ export const Products = () => {
       images,
     };
 
-    const saved = await saveProduct(productToSave);
+    const uploadingVideo = modal.form.video?.file instanceof File;
+    const saved = await saveProduct(productToSave, {
+      onProgress: uploadingVideo ? setUploadProgress : undefined,
+    });
     setData((prev) => {
       const exists = prev.some((p) => p.id === saved.id);
       return exists ? prev.map((p) => (p.id === saved.id ? saved : p)) : [saved, ...prev];
     });
     push(modal.mode === "create" ? "Product added." : "Product updated.", "success");
     setModal(null);
-  } catch {
-    push("Couldn't save this product. Try again.", "error");
+  } catch (err) {
+    // Show the server's reason when there is one (e.g. a file over the size limit).
+    push(err?.response?.data?.message || "Couldn't save this product. Try again.", "error");
   } finally {
     setSaving(false);
+    setUploadProgress(null);
   }
 };
 
@@ -242,7 +265,11 @@ export const Products = () => {
               Cancel
             </Button>
             <Button variant="gold" form="product-form" type="submit" disabled={saving}>
-              {saving ? "Saving…" : modal?.mode === "create" ? "Add product" : "Save changes"}
+              {saving
+                ? typeof uploadProgress === "number" && uploadProgress < 100
+                  ? `Uploading ${uploadProgress}%…`
+                  : "Saving…"
+                : modal?.mode === "create" ? "Add product" : "Save changes"}
             </Button>
           </>
         }
@@ -306,6 +333,14 @@ export const Products = () => {
               <p className="text-[11px] text-zs-charcoal/40">Click an image to set it as the cover shown in the catalog.</p>
             </div>
 
+            <ProductVideoField
+              value={modal.form.video}
+              onChange={(video) => setModal((m) => ({ ...m, form: { ...m.form, video } }))}
+              onPlayableChange={setVideoPlayable}
+              onError={(message) => push(message, "error")}
+              uploadProgress={uploadProgress}
+            />
+
             <FormField label="Product name" htmlFor="p-name" required>
               <TextInput
                 ref={nameInputRef}
@@ -333,9 +368,6 @@ export const Products = () => {
             </FormField>
             <FormField label="Specifications" htmlFor="p-specifications" hint="Notes, volume, concentration, or other product details.">
               <TextArea id="p-specifications" rows={4} value={modal.form.specifications || ""} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, specifications: e.target.value } }))} />
-            </FormField>
-            <FormField label="Product video URL" htmlFor="p-video" hint="Optional direct MP4 or embeddable video URL.">
-              <TextInput id="p-video" type="url" value={modal.form.video_url || ""} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, video_url: e.target.value } }))} />
             </FormField>
 
             <div className="grid grid-cols-3 gap-4">

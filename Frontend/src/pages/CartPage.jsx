@@ -7,9 +7,11 @@ import { removeFromCartThunk as removeFromCart, updateQuantityThunk } from "../f
 import { validatePromoRequest } from "../api/promotionsApi";
 
 import { formatPrice } from "../utils/price";
+import { resolveImg } from "../utils/resolveImg";
+import { useShipping } from "../utils/shipping";
 import PageHeader from "../components/layout/PageHeader";
-
-const FREE_SHIPPING_THRESHOLD = 150;
+import FreeShippingBar from "../components/cart/FreeShippingBar";
+import FramedImage from "../components/ui/FramedImage";
 
 const CartPage = () => {
   const dispatch = useDispatch();
@@ -29,24 +31,12 @@ const CartPage = () => {
 
   const discount = appliedPromo?.discount || 0;
 
-  const shipping =
-    subtotal === 0 || subtotal >= FREE_SHIPPING_THRESHOLD
-      ? 0
-      : 9.95;
+  // Same rule the checkout and the server use (admin → Settings → Shipping).
+  const { cost: shipping } = useShipping(subtotal);
 
   const total = Math.max(
     subtotal - discount + shipping,
     0
-  );
-
-  const amountToFreeShipping = Math.max(
-    FREE_SHIPPING_THRESHOLD - subtotal,
-    0
-  );
-
-  const progressPct = Math.min(
-    (subtotal / FREE_SHIPPING_THRESHOLD) * 100,
-    100
   );
 
   const handleApplyPromo = async (e) => {
@@ -117,36 +107,12 @@ const CartPage = () => {
 
         <PageHeader
           eyebrow="Bag"
+          breadcrumbs={[{ label: "Bag" }]}
           title="Your Bag"
-          subtitle="Review your pieces, apply a code, and continue to checkout."
+          subtitle="Review your fragrances, apply a code, and continue to checkout."
         />
 
-        {/* Free Shipping Progress */}
-
-        <div className="mb-8 rounded-2xl bg-[#f8f8f8] p-5">
-          {amountToFreeShipping > 0 ? (
-            <p className="mb-3 text-sm text-black/70">
-              Add{" "}
-              <span className="font-semibold text-black">
-                {formatPrice(amountToFreeShipping)}
-              </span>{" "}
-              more to unlock free shipping.
-            </p>
-          ) : (
-            <p className="mb-3 text-sm font-medium text-black">
-              You've unlocked free shipping!
-            </p>
-          )}
-
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/10">
-            <div
-              className="h-full rounded-full bg-[#c9a96e] transition-all duration-500"
-              style={{
-                width: `${progressPct}%`,
-              }}
-            />
-          </div>
-        </div>
+        <FreeShippingBar subtotal={subtotal} className="mb-8 rounded-2xl bg-[#f8f8f8] p-5" />
 
         <div className="flex flex-col gap-10 lg:flex-row">
 
@@ -161,11 +127,14 @@ const CartPage = () => {
                 key={`${item.id}-${item.size ?? ""}-${item.color ?? ""}`}
                 className="flex gap-4 py-6 first:pt-0"
               >
-                <img
-                  src={(item.image_url || item.image)}
-                  alt={(item.name || item.title)}
-                  className="h-28 w-24 shrink-0 rounded-xl object-cover"
-                />
+                <Link to={`/shop/${item.slug}`} className="shrink-0">
+                  <FramedImage
+                    src={resolveImg(item.image_url || item.image)}
+                    alt={(item.name || item.title)}
+                    depth={false}
+                    className="h-28 w-24 rounded-xl bg-[#ededed]"
+                  />
+                </Link>
 
                 <div className="flex flex-1 flex-col justify-between">
 
@@ -174,9 +143,9 @@ const CartPage = () => {
                   <div className="flex items-start justify-between gap-3">
 
                     <div>
-                      <p className="font-medium text-black">
+                      <Link to={`/shop/${item.slug}`} className="font-medium text-black hover:underline">
                         {(item.name || item.title)}
-                      </p>
+                      </Link>
 
                       {item.size && (
                         <p className="mt-1 text-xs text-black/50">
@@ -218,7 +187,8 @@ const CartPage = () => {
                         type="button"
                         aria-label="Decrease quantity"
                         onClick={() => dispatch(updateQuantityThunk({ itemId: item.id, quantity: item.quantity - 1 }))}
-                        className="text-black/60 hover:text-black"
+                        disabled={item.quantity <= 1}
+                        className="text-black/60 hover:text-black disabled:cursor-not-allowed disabled:opacity-30"
                       >
                         <Minus size={14} />
                       </button>
@@ -235,7 +205,8 @@ const CartPage = () => {
                         type="button"
                         aria-label="Increase quantity"
                         onClick={() => dispatch(updateQuantityThunk({ itemId: item.id, quantity: item.quantity + 1 }))}
-                        className="text-black/60 hover:text-black"
+                        disabled={item.stock_quantity != null && item.quantity >= item.stock_quantity}
+                        className="text-black/60 hover:text-black disabled:cursor-not-allowed disabled:opacity-30"
                       >
                         <Plus size={14} />
                       </button>

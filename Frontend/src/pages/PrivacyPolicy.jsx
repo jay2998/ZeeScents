@@ -33,6 +33,7 @@ const PrivacyPolicy = () => {
       <div className="page-inner">
         <PageHeader
           eyebrow="Legal"
+          breadcrumbs={[{ label: "Privacy policy" }]}
           title="Privacy Policy"
           subtitle="Last updated September 2026 — how ZeeScents collects, uses, and protects your information."
         />

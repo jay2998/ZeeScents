@@ -5,6 +5,8 @@ import { Package } from "lucide-react";
 import { fetchOrders } from "../features/orders/ordersThunks";
 import { formatPrice } from "../utils/price";
 import PageHeader from "../components/layout/PageHeader";
+import FramedImage from "../components/ui/FramedImage";
+import { resolveImg } from "../utils/resolveImg";
 
 const STATUS_STYLES = {
   Pending: "bg-amber-50 text-amber-700",
@@ -22,7 +24,7 @@ const OrderRow = ({ order }) => (
     <div className="flex items-center gap-4">
       <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#f8f8f8]">
         {order.items?.[0]?.image ? (
-          <img src={order.items[0].image} alt="" className="h-full w-full object-cover" />
+          <FramedImage src={resolveImg(order.items[0].image)} depth={false} className="h-full w-full" />
         ) : (
           <Package size={18} className="text-black/30" />
         )}
@@ -59,6 +61,7 @@ const Orders = () => {
       <div className="page-inner">
         <PageHeader
           eyebrow="Account"
+          breadcrumbs={[{ label: "My orders" }]}
           title="My Orders"
           subtitle="Track and review everything you've ordered from ZeeScents."
         />
