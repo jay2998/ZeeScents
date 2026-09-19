@@ -31,7 +31,10 @@ const PRODUCT_SLUGS_KEYS = new Set(["product_slugs"]);
 // Repeatable object-array fields — Collections' `cards`, Fragrance Guide's
 // `cards`, and Reviews' `reviews` all live here. Sub-field type is inferred
 // per item the same way top-level fields are (name-based heuristics below).
-const LIST_KEYS = new Set(["cards", "reviews", "socials"]);
+const LIST_KEYS = new Set(["cards", "reviews", "socials", "trustPoints", "faqs"]);
+const LIST_ITEM_TEMPLATES = {
+  faqs: { question: "", answer: "" },
+};
 
 // Seed skeletons so the field appears (with the site's current live content
 // as a starting point) even before anything has been saved for a section.
@@ -467,6 +470,7 @@ export const WebsiteEditor = () => {
                         key={key}
                         label={label}
                         items={formData[key]}
+                        emptyItem={LIST_ITEM_TEMPLATES[key]}
                         onChange={(items) => handleFieldChange(key, items)}
                       />
                     );
@@ -605,7 +609,7 @@ const ProductThumb = ({ product }) => {
 // field renderer, just applied per-item inside the list.
 const isImageField = (name) => /image|avatar|logo|style0|style1|photo/i.test(name);
 const isMultiImageField = (name) => name === "images";
-const isLongTextField = (name) => /description|text|subtext|content/i.test(name);
+const isLongTextField = (name) => /description|text|subtext|content|answer/i.test(name);
 const isBooleanField = (val) => typeof val === "boolean";
 const HIDDEN_ITEM_KEYS = new Set(["id"]);
 
@@ -618,7 +622,7 @@ const blankItemFrom = (template) => {
   return blank;
 };
 
-const RepeatableListField = ({ label, items, onChange }) => {
+const RepeatableListField = ({ label, items, emptyItem, onChange }) => {
   const isSocials = String(label?.props?.children || label).toLowerCase().includes("social");
   const [uploadingAt, setUploadingAt] = useState(null); // `${index}-${fieldName}`
 
@@ -630,7 +634,7 @@ const RepeatableListField = ({ label, items, onChange }) => {
   const removeItem = (index) => onChange(items.filter((_, i) => i !== index));
   const addItem = () => {
     if (isSocials && items.length >= 4) return;
-    onChange([...items, isSocials ? { platform: "Instagram", url: "" } : blankItemFrom(items[0])]);
+    onChange([...items, isSocials ? { platform: "Instagram", url: "" } : blankItemFrom(items[0] || emptyItem)]);
   };
   const move = (index, direction) => {
     const target = index + direction;

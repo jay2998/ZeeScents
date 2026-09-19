@@ -6,6 +6,7 @@ import Shops from "./pages/Shops";
 import MainLayout from "./components/layout/MainLayout";
 import Contact from "./pages/Contact";
 import ScrollToTop from "./components/ScrollToTop";
+import ProductDetails from "./pages/ProductDetails";
 import ProtectedRoute from "./components/protection/ProtectedRoute";
 import Dashboard from "./components/user/Dashboard";
 import AdminRoute from "./components/protection/AdminRoute";
@@ -57,6 +58,7 @@ const App = () => {
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
           <Route path="/shops" element={<Shops />} />
+          <Route path="/shop/:slug" element={<ProductDetails />} />
           <Route path='/contact' element={<Contact/>} />
           <Route path="/cart" element={<CartPage/>} />
           <Route path="/checkout" element={<Checkout/>} />

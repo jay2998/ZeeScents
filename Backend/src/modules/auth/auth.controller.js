@@ -3,6 +3,23 @@ import { CartService } from "../cart/cart.service.js";
 import { config } from "../../config/env.js";
 
 export class AuthController {
+  static async requestSignupVerification(req, res, next) {
+    try {
+      const { email, password, first_name, last_name, firstName, lastName } = req.body;
+      const result = await AuthService.requestSignupVerification({ email, password, first_name: first_name || firstName, last_name: last_name || lastName });
+      return res.status(202).json({ success: true, ...result });
+    } catch (error) { next(error); }
+  }
+
+  static async verifySignupVerification(req, res, next) {
+    try {
+      const result = await AuthService.verifySignupVerification(req.body);
+      const guestToken = String(req.get("X-Guest-Cart") || "").trim();
+      if (guestToken) await CartService.mergeGuestCartIntoUserCart(guestToken, result.user.id);
+      return res.status(201).json({ success: true, token: result.token, user: result.user });
+    } catch (error) { next(error); }
+  }
+
   static async signup(req, res, next) {
     try {
       const { email, password, first_name, last_name, firstName, lastName } = req.body;

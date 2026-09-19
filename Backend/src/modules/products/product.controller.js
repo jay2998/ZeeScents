@@ -1,5 +1,24 @@
 import { ProductService } from "./product.service.js";
 import { sendSuccess, sendCreated } from "../../utils/response.js";
+import { NewsletterService } from "../newsletter/newsletter.service.js";
+import { sendNewsletterEmail } from "../../utils/email.js";
+import { config } from "../../config/env.js";
+
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>'\"]/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;",
+}[char]));
+
+const announceNewProduct = async (product) => {
+  if (product.status !== "active") return;
+  const recipients = await NewsletterService.recipientEmails();
+  const productUrl = `${config.appUrl.replace(/\/$/, "")}/shop/${encodeURIComponent(product.slug)}`;
+  await sendNewsletterEmail(recipients, {
+    subject: `New at ZeeScents: ${product.name}`,
+    html: `<h1>New arrival: ${escapeHtml(product.name)}</h1>
+      <p>${escapeHtml(product.description || "A new fragrance is now available.")}</p>
+      <p><a href="${productUrl}">Discover ${escapeHtml(product.name)}</a></p>`,
+  });
+};
 
 // Builds the final ordered image-url list (cover first, max 5) from the
 // multipart contract: `images` files (new uploads, in gallery order) plus
@@ -78,6 +97,11 @@ export class ProductController {
       const imageUrls = resolveImageUrls(req);
       const productData = { ...req.body, imageUrls };
       const product = await ProductService.createProduct(productData);
+      // Delivery is best-effort: the product is already published even if
+      // SMTP is temporarily unavailable.
+      void announceNewProduct(product).catch((error) =>
+        console.error("New-product newsletter error:", error.message)
+      );
       return sendCreated(res, product);
     } catch (error) {
       next(error);

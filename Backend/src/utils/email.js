@@ -45,3 +45,58 @@ export const sendContactAcknowledgementEmail = async (email, name) => {
     });
   } catch (error) { console.error("Contact email error:", error.message); return null; }
 };
+
+// Sent once, immediately after a visitor joins the newsletter. Keep this
+// separate from campaign delivery so a new subscriber receives a clear
+// confirmation even when there are no active promotions yet.
+export const sendNewsletterWelcomeEmail = async (email) => {
+  try {
+    return await sendMail({
+      to: email,
+      subject: "Welcome to ZeeScents — you're subscribed!",
+      html: `<h1>Welcome to ZeeScents!</h1>
+        <p>You're now subscribed to the ZeeScents newsletter.</p>
+        <p>We'll send you first access to new drops, exclusive promotions, and special offers straight to your inbox.</p>
+        <p>Thank you for joining us.</p>`
+    });
+  } catch (error) {
+    console.error("Newsletter welcome email error:", error.message);
+    return null;
+  }
+};
+
+export const sendSignupVerificationEmail = async (email, code) => {
+  try {
+    return await sendMail({
+      to: email,
+      subject: "Your ZeeScents verification code",
+      text: `Your ZeeScents verification code is ${code}. It expires in 10 minutes. If you did not request this code, you can ignore this email.`,
+      html: `<h1>Verify your email</h1>
+        <p>Use this code to finish creating your ZeeScents account:</p>
+        <p style="font-size: 28px; font-weight: 700; letter-spacing: 6px;">${code}</p>
+        <p>This code expires in 10 minutes. If you did not request it, you can safely ignore this email.</p>`
+    });
+  } catch (error) {
+    console.error("Signup verification email error:", error.message);
+    return null;
+  }
+};
+
+// Marketing messages are intentionally delivered one recipient at a time so
+// subscribers are not exposed to one another. A failed delivery is reported
+// in the server log but never interrupts publishing a product or promotion.
+export const sendNewsletterEmail = async (recipients, { subject, html }) => {
+  if (!recipients.length) return { sent: 0, failed: 0 };
+
+  try {
+    const results = await Promise.allSettled(
+      recipients.map((to) => sendMail({ to, subject, html }))
+    );
+    const failed = results.filter((result) => result.status === "rejected").length;
+    if (failed) console.error(`Newsletter delivery failed for ${failed} recipient(s).`);
+    return { sent: recipients.length - failed, failed };
+  } catch (error) {
+    console.error("Newsletter email error:", error.message);
+    return { sent: 0, failed: recipients.length };
+  }
+};

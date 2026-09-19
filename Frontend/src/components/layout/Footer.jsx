@@ -39,10 +39,16 @@ const legalLinks = [
 ];
 
 const trustPoints = [
-  { Icon: Truck, label: "Free shipping over 5,000 PKR" },
-  { Icon: RotateCcw, label: "30-day hassle-free returns" },
-  { Icon: ShieldCheck, label: "Secure, encrypted checkout" },
+  { icon: "shipping", Icon: Truck, label: "Free shipping over 5,000 PKR" },
+  { icon: "returns", Icon: RotateCcw, label: "30-day hassle-free returns" },
+  { icon: "secure", Icon: ShieldCheck, label: "Secure, encrypted checkout" },
 ];
+
+const TRUST_ICONS = {
+  shipping: Truck,
+  returns: RotateCcw,
+  secure: ShieldCheck,
+};
 
 // Maps whatever platform name an admin types in the Website Editor to an
 // icon. Unrecognized platforms still render (with a generic globe icon)
@@ -99,6 +105,7 @@ const Footer = () => {
   const newsletter = getCmsSection(pages, "global_footer", "newsletter") || {};
   const socialsContent = getCmsSection(pages, "global_footer", "socials");
   const copyright = getCmsSection(pages, "global_footer", "copyright") || {};
+  const trustBar = getCmsSection(pages, "global_footer", "trust_bar") || {};
 
   // An explicitly empty CMS list means the admin intentionally removed every
   // icon. Only use defaults before the CMS section exists at all.
@@ -106,6 +113,12 @@ const Footer = () => {
     ? socialsContent.socials.slice(0, 4)
     : DEFAULT_SOCIALS;
   const brandName = storeInfo?.name || "ZeeScents";
+  const editableTrustPoints = Array.isArray(trustBar.trustPoints) && trustBar.trustPoints.length
+    ? trustBar.trustPoints.map((point, index) => ({
+      ...point,
+      Icon: TRUST_ICONS[point.icon] || trustPoints[index]?.Icon || ShieldCheck,
+    }))
+    : trustPoints;
 
   const handleSubscribe = async (e) => {
     e.preventDefault();
@@ -127,8 +140,8 @@ const Footer = () => {
       {/* Trust bar — quick reassurance strip, sits right above the footer content */}
       <div className="page-x border-b border-white/10 py-6">
         <div className="page-inner flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-x-12 sm:gap-y-3">
-          {trustPoints.map(({ Icon, label }) => (
-            <div key={label} className="flex items-center gap-3 text-white/60">
+          {editableTrustPoints.map(({ Icon, label }, index) => (
+            <div key={`${label}-${index}`} className="flex items-center gap-3 text-white/60">
               <Icon size={16} strokeWidth={1.5} className="shrink-0 text-[#c9a96e]" />
               <span className="text-xs tracking-wide sm:text-[13px]">{label}</span>
             </div>

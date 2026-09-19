@@ -3,9 +3,83 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { config } from "../../config/env.js";
-import { sendPasswordResetEmail } from "../../utils/email.js";
+import { sendPasswordResetEmail, sendSignupVerificationEmail } from "../../utils/email.js";
 
 export class AuthService {
+  static validateSignupDetails({ email, password, first_name, last_name }) {
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+    const normalizedFirstName = String(first_name || "").trim();
+    const normalizedLastName = String(last_name || "").trim();
+
+    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail) || !password || !normalizedFirstName || !normalizedLastName) {
+      throw Object.assign(new Error("Email, password, first name, and last name are required"), { status: 400 });
+    }
+    if (String(password).length < 8) {
+      throw Object.assign(new Error("Password must be at least 8 characters"), { status: 400 });
+    }
+    return { normalizedEmail, normalizedFirstName, normalizedLastName };
+  }
+
+  static async requestSignupVerification({ email, password, first_name, last_name }) {
+    const { normalizedEmail, normalizedFirstName, normalizedLastName } = this.validateSignupDetails({ email, password, first_name, last_name });
+    const [existing] = await pool.query("SELECT id FROM users WHERE email = ?", [normalizedEmail]);
+    if (existing.length) throw Object.assign(new Error("An account with this email already exists"), { status: 409 });
+
+    const code = String(crypto.randomInt(100000, 1000000));
+    const codeHash = await bcrypt.hash(code, 10);
+    const passwordHash = await bcrypt.hash(password, 10);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+
+    await pool.query(
+      `INSERT INTO signup_verifications (email, first_name, last_name, password_hash, code_hash, expires_at, attempts)
+       VALUES (?, ?, ?, ?, ?, ?, 0)
+       ON DUPLICATE KEY UPDATE first_name = VALUES(first_name), last_name = VALUES(last_name),
+       password_hash = VALUES(password_hash), code_hash = VALUES(code_hash), expires_at = VALUES(expires_at),
+       attempts = 0, updated_at = CURRENT_TIMESTAMP`,
+      [normalizedEmail, normalizedFirstName, normalizedLastName, passwordHash, codeHash, expiresAt]
+    );
+
+    const delivery = await sendSignupVerificationEmail(normalizedEmail, code);
+    if (!delivery) throw Object.assign(new Error("We couldn't send the verification email. Please try again shortly."), { status: 503 });
+    return { message: "We sent a 6-digit verification code to your email. It expires in 10 minutes." };
+  }
+
+  static async verifySignupVerification({ email, code }) {
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+    const normalizedCode = String(code || "").trim();
+    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail) || !/^\d{6}$/.test(normalizedCode)) {
+      throw Object.assign(new Error("Enter the 6-digit verification code"), { status: 400 });
+    }
+
+    const [rows] = await pool.query("SELECT * FROM signup_verifications WHERE email = ? LIMIT 1", [normalizedEmail]);
+    const verification = rows[0];
+    if (!verification || new Date(verification.expires_at) <= new Date()) {
+      if (verification) await pool.query("DELETE FROM signup_verifications WHERE email = ?", [normalizedEmail]);
+      throw Object.assign(new Error("This verification code has expired. Request a new code to continue."), { status: 400 });
+    }
+    if (verification.attempts >= 5) {
+      await pool.query("DELETE FROM signup_verifications WHERE email = ?", [normalizedEmail]);
+      throw Object.assign(new Error("Too many incorrect attempts. Request a new verification code."), { status: 429 });
+    }
+
+    const valid = await bcrypt.compare(normalizedCode, verification.code_hash);
+    if (!valid) {
+      await pool.query("UPDATE signup_verifications SET attempts = attempts + 1 WHERE email = ?", [normalizedEmail]);
+      throw Object.assign(new Error("Invalid verification code. Please try again."), { status: 400 });
+    }
+
+    const [existing] = await pool.query("SELECT id FROM users WHERE email = ?", [normalizedEmail]);
+    if (existing.length) throw Object.assign(new Error("An account with this email already exists"), { status: 409 });
+
+    const [result] = await pool.query(
+      "INSERT INTO users (email, password_hash, first_name, last_name) VALUES (?, ?, ?, ?)",
+      [normalizedEmail, verification.password_hash, verification.first_name, verification.last_name]
+    );
+    await pool.query("DELETE FROM signup_verifications WHERE email = ?", [normalizedEmail]);
+    const token = jwt.sign({ id: result.insertId, role: "customer" }, config.jwtSecret, { expiresIn: "7d" });
+    return { token, user: { id: result.insertId, email: normalizedEmail, first_name: verification.first_name, last_name: verification.last_name, role: "customer" } };
+  }
+
   static getGoogleClient() {
     if (!config.google.clientId || !config.google.clientSecret) {
       throw Object.assign(new Error("Google sign-in is not configured on the server"), { status: 503 });
@@ -82,41 +156,7 @@ export class AuthService {
   }
 
   static async signup({ email, password, first_name, last_name }) {
-    const normalizedEmail = String(email || "").trim().toLowerCase();
-    const normalizedFirstName = String(first_name || "").trim();
-    const normalizedLastName = String(last_name || "").trim();
-
-    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail) || !password || !normalizedFirstName || !normalizedLastName) {
-      const error = new Error("Email, password, first name, and last name are required");
-      error.status = 400;
-      throw error;
-    }
-
-    const [existing] = await pool.query("SELECT id FROM users WHERE email = ?", [normalizedEmail]);
-    if (existing.length > 0) {
-      const error = new Error("Email already exists");
-      error.status = 400;
-      throw error;
-    }
-
-    const hash = await bcrypt.hash(password, 10);
-    const [result] = await pool.query(
-      "INSERT INTO users (email, password_hash, first_name, last_name) VALUES (?, ?, ?, ?)",
-      [normalizedEmail, hash, normalizedFirstName, normalizedLastName]
-    );
-
-    const token = jwt.sign({ id: result.insertId, role: "customer" }, config.jwtSecret, { expiresIn: "7d" });
-
-    return {
-      token,
-      user: {
-        id: result.insertId,
-        email: normalizedEmail,
-        first_name: normalizedFirstName,
-        last_name: normalizedLastName,
-        role: "customer",
-      }
-    };
+    throw Object.assign(new Error("Email verification is required before creating an account"), { status: 410 });
   }
 
   static async login({ email, password }) {

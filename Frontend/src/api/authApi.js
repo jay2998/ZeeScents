@@ -21,6 +21,16 @@ export const resetPasswordRequest = async (token, password) => {
     return response.data;
 }
 
+export const requestSignupVerification = async (userData) => {
+    const response = await apiClient.post('/auth/signup/request-verification', userData)
+    return response.data;
+}
+
+export const verifySignupVerification = async ({ email, code }) => {
+    const response = await apiClient.post('/auth/signup/verify', { email, code })
+    return response.data;
+}
+
 export const exchangeGoogleLoginCode = async (code) => {
     const response = await apiClient.post('/auth/google/exchange', { code });
     return response.data;

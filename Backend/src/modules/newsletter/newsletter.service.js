@@ -27,4 +27,11 @@ export class NewsletterService {
     const [rows] = await pool.query("SELECT * FROM newsletter_subscribers ORDER BY created_at DESC");
     return rows;
   }
+
+  // Kept separate from adminList so marketing delivery only receives the
+  // address it needs, rather than passing full subscriber records around.
+  static async recipientEmails() {
+    const [rows] = await pool.query("SELECT email FROM newsletter_subscribers ORDER BY id ASC");
+    return rows.map(({ email }) => email).filter(Boolean);
+  }
 }
