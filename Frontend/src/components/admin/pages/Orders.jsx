@@ -52,8 +52,9 @@ export const Orders = () => {
       setData((prev) => prev.map((o) => (o.id === selected.id ? { ...o, status: newStatus } : o)));
       setSelected((s) => ({ ...s, status: newStatus }));
       push(`Order #${selected.id} marked ${newStatus}.`, "success");
-    } catch {
-      push("Couldn't update order status.", "error");
+    } catch (err) {
+      // e.g. "A cancelled order can't be moved to processing."
+      push(err?.response?.data?.message || "Couldn't update order status.", "error");
     }
   };
 

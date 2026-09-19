@@ -67,3 +67,37 @@ export const upload = multer({
   limits: { fileSize: 50 * 1024 * 1024 }, // 50MB limit
   fileFilter
 });
+
+// ─── Product media: gallery images + one reel/demo video ────────────────────
+// Phone-shot reels in good quality (1080p, 30–60s) commonly land between
+// 40MB and 150MB, so the ceiling here is sized for that. Multer only supports
+// one fileSize limit per instance, so images get their own (lower) cap
+// enforced in the product controller after upload — see MAX_IMAGE_BYTES.
+export const MAX_VIDEO_BYTES = 200 * 1024 * 1024; // 200MB
+export const MAX_IMAGE_BYTES = 50 * 1024 * 1024; // 50MB
+
+// Each field only accepts its own kind of file: images in `images`, video in
+// `video`. Stops a video being slipped in as a gallery "image" and vice versa.
+const productMediaFilter = (req, file, cb) => {
+  const allowed = MIME_EXTENSIONS[file.mimetype];
+  const isVideo = file.mimetype.startsWith("video/");
+  if (allowed && file.fieldname === "video" && isVideo) return cb(null, true);
+  if (allowed && file.fieldname === "images" && !isVideo) return cb(null, true);
+
+  const error = new Error(
+    file.fieldname === "video"
+      ? "The product video must be an MP4, WEBM or MOV file."
+      : "Product images must be JPG, PNG, WEBP or GIF files."
+  );
+  error.status = 400;
+  cb(error, false);
+};
+
+export const productMediaUpload = multer({
+  storage,
+  limits: { fileSize: MAX_VIDEO_BYTES, files: 6 },
+  fileFilter: productMediaFilter,
+}).fields([
+  { name: "images", maxCount: 5 },
+  { name: "video", maxCount: 1 },
+]);

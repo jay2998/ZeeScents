@@ -18,6 +18,8 @@ import {
 import { validatePromoRequest } from "../api/promotionsApi";
 import { formatPrice } from "../utils/price";
 import { resolveImg } from "../utils/resolveImg";
+import FramedImage from "../components/ui/FramedImage";
+import { useShipping } from "../utils/shipping";
 import PageHeader from "../components/layout/PageHeader";
 
 const Checkout = () => {
@@ -47,18 +49,19 @@ const Checkout = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
 
+  // One idempotency key per checkout visit, reused if "Place order" is
+  // pressed again (double click, retry after a dropped connection) — the
+  // server then returns the order it already placed instead of a second one.
+  const [checkoutKey] = useState(() =>
+    globalThis.crypto?.randomUUID?.() ||
+    `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+  );
+
   const [pendingOrder, setPendingOrder] = useState(null);
   const [transactionId, setTransactionId] = useState("");
   const [receipt, setReceipt] = useState(null);
   const [proofSubmitting, setProofSubmitting] = useState(false);
   const [proofError, setProofError] = useState("");
-
-  // Shipping is admin-configurable
-  const shippingSettings =
-    useSelector((state) => state.site?.storeInfo?.shipping) || {
-      flatRate: 200,
-      freeThreshold: 0,
-    };
 
   // Promo
   const [appliedPromo, setAppliedPromo] = useState(
@@ -93,11 +96,8 @@ const Checkout = () => {
     0
   );
 
-  const shippingCost =
-    shippingSettings.freeThreshold > 0 &&
-    subtotal >= shippingSettings.freeThreshold
-      ? 0
-      : Number(shippingSettings.flatRate ?? 200);
+  // Shipping is admin-configurable; shared with the bag and cart drawer.
+  const { cost: shippingCost } = useShipping(subtotal);
 
   const discount = appliedPromo?.discount || 0;
 
@@ -145,6 +145,7 @@ const Checkout = () => {
           shipping_address: address,
           payment_method: paymentMethod,
           promo_code: appliedPromo?.code || undefined,
+          idempotencyKey: checkoutKey,
 
           clientOrder: {
             id: null,
@@ -172,6 +173,12 @@ const Checkout = () => {
         total,
       });
     } catch (error) {
+      // This checkout already produced an order (e.g. the first response was
+      // lost) — take the shopper to it rather than showing an error.
+      if (error?.orderId) {
+        navigate("/order-success/" + error.orderId);
+        return;
+      }
       setSubmitError(
         error?.message ||
           "We could not place your order. Please try again."
@@ -245,6 +252,7 @@ const Checkout = () => {
         <div className="page-inner max-w-2xl">
           <PageHeader
             eyebrow="Payment"
+            breadcrumbs={[{ label: "Bag", to: "/cart" }, { label: "Checkout" }, { label: "Payment" }]}
             title="Complete your transfer"
             subtitle={`Order #${pendingOrder.orderId} is reserved. Send ${formatPrice(
               pendingOrder.total
@@ -395,6 +403,7 @@ const Checkout = () => {
       <div className="page-inner">
         <PageHeader
           eyebrow="Checkout"
+          breadcrumbs={[{ label: "Bag", to: "/cart" }, { label: "Checkout" }]}
           title="Checkout"
           subtitle="Enter your details and complete your order."
         />
@@ -533,10 +542,11 @@ const Checkout = () => {
                     key={item.id}
                     className="flex gap-3"
                   >
-                    <img
-                      src={resolveImg(item.image_url) || item.image}
+                    <FramedImage
+                      src={resolveImg(item.image_url || item.image)}
                       alt={item.name || item.title}
-                      className="h-16 w-14 rounded-lg object-cover"
+                      depth={false}
+                      className="h-16 w-14 shrink-0 rounded-lg bg-[#ededed]"
                     />
 
                     <div className="flex flex-1 items-center justify-between">

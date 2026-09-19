@@ -1,10 +1,12 @@
 import { Link, useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { CheckCircle2, PackageCheck, Truck, ClipboardList, XCircle } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, PackageCheck, Truck, ClipboardList, XCircle } from "lucide-react";
 import { formatPrice } from "../utils/price";
 import { OrderTimeline } from "../components/OrderTimeline";
+import { LocationMap } from "../components/ui/expand-map";
 import PageHeader from "../components/layout/PageHeader";
 import { resolveImg } from "../utils/resolveImg";
+import FramedImage from "../components/ui/FramedImage";
 
 // Matches the backend's real order status enum (see 002_orders_payments.sql:
 // pending | processing | shipped | delivered | cancelled). The old version
@@ -52,6 +54,7 @@ const OrderDetail = () => {
     if (lastOrder && String(lastOrder.id) === String(orderId)) return lastOrder;
     return null;
   });
+  const storeInfo = useSelector((state) => state.site.storeInfo);
 
   if (!order) {
     return (
@@ -98,6 +101,31 @@ const OrderDetail = () => {
     };
   });
 
+  // The journey starts at the store: the first step shows where the order
+  // ships from, using the address set in admin → Settings → Store details.
+  // Hidden until an address has been entered, rather than showing a fake one.
+  const storeAddress = String(storeInfo?.address || "").trim();
+  if (storeAddress) {
+    const parts = storeAddress.split(",").map((part) => part.trim()).filter(Boolean);
+    const locality = parts.length > 2 ? parts.slice(-2).join(", ") : storeAddress;
+    const detail = parts.length > 2 ? storeAddress : storeInfo?.name || null;
+    const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(storeAddress)}`;
+
+    timelineItems[0].content = (
+      <div className="flex flex-col gap-2.5">
+        <LocationMap location={locality} detail={detail} label="Ships from" />
+        <a
+          href={mapsUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex w-fit items-center gap-1 text-xs font-medium text-black/50 underline decoration-black/20 underline-offset-4 transition hover:text-black hover:decoration-black"
+        >
+          View on Google Maps <ArrowUpRight size={12} />
+        </a>
+      </div>
+    );
+  }
+
   if (isCancelled) {
     timelineItems.splice(1, timelineItems.length - 1, {
       id: "cancelled",
@@ -111,13 +139,10 @@ const OrderDetail = () => {
   return (
     <section className="page-section min-h-screen bg-white">
       <div className="page-inner">
-        <Link to="/orders" className="text-sm text-black/50 underline hover:text-black">
-          ← Back to orders
-        </Link>
-
-        <div className="mt-6">
+        <div>
           <PageHeader
             eyebrow="Order"
+            breadcrumbs={[{ label: "My orders", to: "/orders" }, { label: `Order ${order.id}` }]}
             title={`Order ${order.id}`}
             subtitle={`Placed ${new Date(order.date).toLocaleDateString(undefined, {
               month: "long",
@@ -176,11 +201,12 @@ const OrderDetail = () => {
           <div className="flex flex-col gap-4 border-b border-black/10 pb-4">
             {order.items.map((item) => (
               <div key={`${item.id}-${item.size ?? ""}`} className="flex items-center gap-4">
-                <img
-  src={resolveImg(item.image)}
-  alt={item.title}
-  className="h-16 w-14 rounded-lg object-cover"
-/>
+                <FramedImage
+                  src={resolveImg(item.image)}
+                  alt={item.title}
+                  depth={false}
+                  className="h-16 w-14 shrink-0 rounded-lg bg-white"
+                />
                 <div className="flex flex-1 items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-black">{item.title}</p>

@@ -10,7 +10,11 @@ export const defaultSiteSettings = {
     badge: "New Signature scents 2026",
     heading: "A scent that stays with you",
     subtext: "Discover fine fragrances layered with memorable notes and made for the moments that matter most.",
-    image: "https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=2200&q=90",
+    // No stock image here: whatever sits in the defaults is painted on a
+    // first visit before the CMS answers, which showed a placeholder photo
+    // and then swapped it. Pages pick a fallback only once the CMS has
+    // confirmed there's no image of its own (see useCmsReady).
+    image: "",
     imagePosition: "center center",
     textAlign: "left",
     overlay: 52,
@@ -30,12 +34,20 @@ export const defaultSiteSettings = {
   ],
 };
 
+// cmsStatus (not persisted): "loading" on a first visit until the CMS
+// responds, "cached" when a previous visit's CMS content is already in
+// localStorage, then "ready" (or "error" if the request failed).
 const loadSettings = () => {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    return saved ? { ...defaultSiteSettings, ...saved } : defaultSiteSettings;
+    if (!saved) return { ...defaultSiteSettings, cmsStatus: "loading" };
+    return {
+      ...defaultSiteSettings,
+      ...saved,
+      cmsStatus: saved.pages?.length ? "cached" : "loading",
+    };
   } catch {
-    return defaultSiteSettings;
+    return { ...defaultSiteSettings, cmsStatus: "loading" };
   }
 };
 
@@ -70,14 +82,18 @@ const siteSlice = createSlice({
       }
       saveSettings(state);
     },
-    resetSiteSettings: () => {
+    resetSiteSettings: (state) => {
       saveSettings(defaultSiteSettings);
-      return defaultSiteSettings;
+      return { ...defaultSiteSettings, cmsStatus: state.cmsStatus };
     },
   },
   extraReducers: (builder) => {
+    builder.addCase(fetchCMSData.rejected, (state) => {
+      state.cmsStatus = "error";
+    });
     builder.addCase(fetchCMSData.fulfilled, (state, action) => {
       const pages = action.payload;
+      state.cmsStatus = "ready";
 
       // Keep the raw, unprocessed pages array too — "home" gets special
       // treatment below (its sections map onto fixed layout components),
@@ -92,7 +108,10 @@ const siteSlice = createSlice({
         homePage.sections.forEach(s => {
           if (s.id === "hero" && s.content) {
             const content = typeof s.content === "string" ? JSON.parse(s.content) : s.content;
-            state.hero = { ...state.hero, ...content, isVisible: state.hero.isVisible ?? true, overlay: state.hero.overlay ?? 52 };
+            // Start from the defaults, not the cached hero, so a value the
+            // admin has since removed (or an old placeholder image saved in
+            // a visitor's localStorage) can't linger.
+            state.hero = { ...defaultSiteSettings.hero, ...content, isVisible: state.hero.isVisible ?? true, overlay: state.hero.overlay ?? 52 };
           } else if (s.content) {
             const localSection = state.sections.find(local => local.id === s.id);
             if (localSection) {

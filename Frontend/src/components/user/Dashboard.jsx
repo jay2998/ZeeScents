@@ -17,6 +17,10 @@ import {
 } from "lucide-react";
 import { fetchWishlist } from "../../features/wishlist/wishlistThunks";
 import { logout } from "../../features/auth/authSlice";
+import { formatPrice } from "../../utils/price";
+import { resolveImg } from "../../utils/resolveImg";
+import FramedImage from "../ui/FramedImage";
+import Breadcrumbs from "../ui/Breadcrumbs";
 import { fetchOrders } from "../../features/orders/ordersThunks";
 import {
   fetchProfile,
@@ -68,7 +72,7 @@ const Dashboard = () => {
       <div className="mx-auto max-w-6xl">
         <header className="flex flex-col justify-between gap-5 border-b border-black/10 pb-7 sm:flex-row sm:items-end">
           <div>
-            <p className="text-xs uppercase tracking-[0.2em] text-black/45">My ZeeScents</p>
+            <Breadcrumbs items={[{ label: "My account" }]} className="mb-4" />
             <h1 className="mt-1 text-3xl font-semibold">Welcome, {name}</h1>
             <p className="mt-2 text-sm text-black/55">Manage your orders, addresses, saved scents and account security.</p>
           </div>
@@ -175,7 +179,7 @@ const OverviewTab = ({ orders, savedProducts, user }) => {
                 </div>
                 <div className="text-right">
                   <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium">{order.status}</span>
-                  <p className="mt-2 text-sm font-semibold">${Number(order.total || 0).toFixed(2)}</p>
+                  <p className="mt-2 text-sm font-semibold">{formatPrice(order.total)}</p>
                 </div>
               </Link>
             ))}
@@ -192,8 +196,8 @@ const OverviewTab = ({ orders, savedProducts, user }) => {
           <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
             {savedProducts.slice(0, 4).map((product) => (
               <Link key={product.slug} to={`/shop/${product.slug}`}>
-                <img src={product.img1} alt={product.title} className="aspect-[4/5] w-full rounded-xl object-cover" />
-                <p className="mt-2 text-sm font-medium">{product.title}</p>
+                <FramedImage src={resolveImg(product.image_url)} alt={product.name} className="aspect-square w-full rounded-xl bg-[#ededed]" />
+                <p className="mt-2 text-sm font-medium">{product.name}</p>
               </Link>
             ))}
           </div>
@@ -283,7 +287,7 @@ const OrdersTab = ({ orders }) => (
             </div>
             <div className="text-right">
               <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-medium">{order.status}</span>
-              <p className="mt-2 text-sm font-semibold">${Number(order.total || 0).toFixed(2)}</p>
+              <p className="mt-2 text-sm font-semibold">{formatPrice(order.total)}</p>
             </div>
           </Link>
         ))}

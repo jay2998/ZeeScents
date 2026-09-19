@@ -11,27 +11,18 @@ import {
   Plus,
   Check,
   Send,
+  Play,
 } from "lucide-react";
 import { fetchProductBySlug } from "../features/products/productsThunks";
-import { addToCartThunk as addToCart } from "../features/cart/cartThunks";
-import { toggleWishlist } from "../features/wishlist/wishlistSlice";
-import { toggleWishlistThunk } from "../features/wishlist/wishlistThunks";
-import { openCart, openLogin } from "../store/slice/Uislice";
-import { resolveImg } from "../utils/resolveImg";
+import { openLogin } from "../store/slice/Uislice";
+import { formatPrice } from "../utils/price";
+import { useShipping } from "../utils/shipping";
+import { isSoldOut, maxQuantity, stockOf, useProductActions } from "../hooks/useProductActions";
+import FramedImage from "../components/ui/FramedImage";
+import Breadcrumbs from "../components/ui/Breadcrumbs";
+import ProductVideo from "../components/ui/ProductVideo";
+import { getProductMedia } from "../utils/productMedia";
 import { fetchProductReviewsRequest, submitReviewRequest } from "../api/reviewsApi";
-
-// Pull a numeric value out of a formatted price string ("$49.99" → 49.99).
-const parsePrice = (value) => {
-  if (typeof value === "number") return value;
-  const match = String(value ?? "").match(/[\d,.]+/);
-  return match ? parseFloat(match[0].replace(/,/g, "")) : 0;
-};
-
-const discountPercent = (price, discount) => {
-  if (!price || !discount) return null;
-  const pct = Math.round(((discount - price) / discount) * 100);
-  return pct > 0 ? pct : null;
-};
 
 // Real per-star breakdown, computed from the actual reviews for this
 // product rather than a fabricated distribution.
@@ -99,8 +90,8 @@ const WriteReview = ({ productId, isAuthenticated, onSubmitted }) => {
   };
 
   return (
-    <div className="rounded-lg bg-[#F1ECE3] p-6 sm:p-8">
-      <h3 className="font-serif text-lg text-[#000000]">Write a Review</h3>
+    <div className="rounded-lg bg-[#f8f8f8] p-6 sm:p-8">
+      <h3 className="text-lg font-medium text-black">Write a review</h3>
       <p className="mt-1 text-sm text-[#000000]/55">
         {isAuthenticated
           ? "Share what you thought — it helps other shoppers decide."
@@ -197,7 +188,7 @@ const ReviewsSection = ({ productId, isAuthenticated }) => {
 
   return (
     <div className="flex flex-col gap-8">
-      <h2 className="font-serif text-2xl text-[#000000] sm:text-[28px]">
+      <h2 className="text-2xl font-medium tracking-tight text-black sm:text-[28px]">
         Reviews ({totalReviews.toLocaleString()})
       </h2>
 
@@ -205,7 +196,7 @@ const ReviewsSection = ({ productId, isAuthenticated }) => {
         {/* Summary — left */}
         <div className="flex w-full flex-col gap-6 sm:flex-row sm:items-center sm:gap-10 lg:w-[45%] lg:flex-col lg:items-start lg:gap-6">
           <div className="flex shrink-0 flex-col items-start gap-1.5">
-            <span className="font-serif text-4xl text-[#000000]">{totalReviews ? rating.toFixed(1) : "—"}</span>
+            <span className="text-4xl font-medium tabular-nums text-black">{totalReviews ? rating.toFixed(1) : "—"}</span>
             <RatingStars rating={rating} size={15} />
             <span className="text-xs text-[#000000]/45">
               {totalReviews ? `Based on ${totalReviews.toLocaleString()} reviews` : "No reviews yet — be the first"}
@@ -260,28 +251,35 @@ const ReviewsSection = ({ productId, isAuthenticated }) => {
 };
 
 // ─── Main Component ─────────────────────────────────────────────────────────
-const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
+const ProductSkeleton = () => (
+  <section className="bg-white">
+    <div className="mx-auto max-w-[1200px] animate-pulse px-5 pb-10 pt-8 sm:pt-10">
+      <div className="mb-6 h-4 w-48 rounded bg-black/5" />
+      <div className="flex flex-col gap-10 lg:flex-row lg:gap-12">
+        <div className="aspect-square w-full rounded-2xl bg-black/5 lg:w-[46%]" />
+        <div className="flex flex-1 flex-col gap-4">
+          <div className="h-9 w-3/4 rounded bg-black/5" />
+          <div className="h-4 w-40 rounded bg-black/5" />
+          <div className="h-7 w-32 rounded bg-black/5" />
+          <div className="mt-6 h-12 w-full rounded-full bg-black/5" />
+          <div className="h-12 w-full rounded-full bg-black/5" />
+        </div>
+      </div>
+    </div>
+  </section>
+);
+
+const ProductDetails = ({ breadcrumbBase = "/shops" }) => {
   const { slug } = useParams();
   const dispatch = useDispatch();
   const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
-  const [justAdded, setJustAdded] = useState(false);
 
-  const wishlistItems = useSelector((state) => state.wishlist?.items) || [];
-  const isWishlisted = wishlistItems.includes(slug);
   const isAuthenticated = useSelector((state) => state.auth.isAuthenticated);
-
   const { currentProduct: product, loading } = useSelector((state) => state.products);
   const [reviewSummary, setReviewSummary] = useState({ avg_rating: 0, total_reviews: 0 });
-
-  const handleToggleWishlist = () => {
-    if (!isAuthenticated) {
-      // Guests keep the old local-only behavior — nothing to sync yet.
-      dispatch(toggleWishlist(product.slug));
-      return;
-    }
-    dispatch(toggleWishlistThunk({ productId: product.id, slug: product.slug, isWishlisted }));
-  };
+  const { addToBag, buyNow, toggleWish, isWishlisted, pending, error } = useProductActions(product);
+  const shipping = useShipping(0);
 
   useEffect(() => {
     if (product?.id) {
@@ -294,103 +292,108 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
   useEffect(() => {
     if (slug) dispatch(fetchProductBySlug(slug));
     setActiveImage(0);
+    setQuantity(1);
   }, [dispatch, slug]);
 
-  if (loading) {
-    return (
-      <section className="flex min-h-screen items-center justify-center bg-white">
-        <div className="text-sm text-[#000000]/40">Loading...</div>
-      </section>
-    );
-  }
+  useEffect(() => {
+    if (product?.name) document.title = `${product.name} | ZeeScents`;
+    return () => { document.title = "ZeeScents | Fine Fragrance"; };
+  }, [product?.name]);
+
+  // `currentProduct` still holds the previous product while the next one
+  // loads, so treat a slug mismatch as loading rather than flashing it.
+  if (loading || (product && product.slug !== slug)) return <ProductSkeleton />;
 
   if (!product) {
     return (
       <section className="flex min-h-[60vh] flex-col items-center justify-center gap-3 bg-white text-center">
-        <p className="font-serif text-lg text-[#000000]">Product not found</p>
-        <Link to={breadcrumbBase} className="text-sm text-[#000000]/60 underline">
+        <p className="text-lg font-medium text-black">We couldn't find that fragrance</p>
+        <Link to={breadcrumbBase} className="text-sm text-black/60 underline">
           Back to shop
         </Link>
       </section>
     );
   }
 
-    const images = (product.images?.length ? product.images : [product.image_url]).map(resolveImg).filter(Boolean);
-  const price = parsePrice(product.price);
-  const discount = product.discount ? parsePrice(product.discount) : null;
-  const savePct = discountPercent(price, discount);
+  // Cover first, then the reel (if uploaded), then the other images.
+  const media = getProductMedia(product);
+  const activeMedia = media[activeImage] || media[0];
+  const soldOut = isSoldOut(product);
+  const stock = stockOf(product);
+  const maxQty = maxQuantity(product);
 
   const rating = Number(reviewSummary.avg_rating) || 0;
   const totalReviews = Number(reviewSummary.total_reviews) || 0;
 
   const handleQuantity = (delta) =>
-    setQuantity((prev) => Math.min(10, Math.max(1, prev + delta)));
+    setQuantity((prev) => Math.min(maxQty, Math.max(1, prev + delta)));
 
-  const handleAddToBag = () => {
-    dispatch(addToCart({ productId: product.id, quantity }));
-    dispatch(openCart());
-    setJustAdded(true);
-    setTimeout(() => setJustAdded(false), 1800);
-  };
+  const categoryLink = product.category_slug
+    ? `${breadcrumbBase}?category=${encodeURIComponent(product.category_name)}`
+    : null;
 
   return (
-    <section className="min-h-screen bg-white pt-24 sm:pt-28 md:pt-32">
+    <section className="bg-white pt-8 sm:pt-10">
       <div className="mx-auto max-w-[1200px] px-5 pb-8 sm:pb-10">
         {/* Breadcrumb */}
-        <div className="mb-6 flex flex-wrap items-center gap-1.5 text-[13px] text-[#000000]/45">
-          <Link to="/" className="transition-colors hover:text-[#000000]">
-            Home
-          </Link>
-          <span>/</span>
-          <Link to={breadcrumbBase} className="transition-colors hover:text-[#000000]">
-            Shop
-          </Link>
-          {product.category && (
-            <>
-              <span>/</span>
-              <span>{product.category}</span>
-            </>
-          )}
-          <span>/</span>
-          <span className="text-[#000000]/70">{product.name}</span>
-        </div>
+        <Breadcrumbs
+          className="mb-6"
+          items={[
+            { label: "Shop", to: breadcrumbBase },
+            ...(categoryLink ? [{ label: product.category_name, to: categoryLink }] : []),
+            { label: product.name },
+          ]}
+        />
 
         <div className="flex flex-col gap-10 lg:flex-row lg:gap-12">
           {/* ─── LEFT: Image Gallery ──────────────────────────────────── */}
-          <div className="flex w-full flex-col gap-3 lg:sticky lg:top-28 lg:w-[42%] lg:self-start">
-            <div className="relative mx-auto aspect-[5/4] w-full max-w-[420px] overflow-hidden rounded-lg bg-[#F1ECE3] lg:max-w-none">
-              <img
-                src={images[activeImage]}
-                alt={product.name}
-                className="h-full w-full object-cover object-center"
-              />
-              {product.badge && (
-                <div className="absolute left-4 top-4 rounded-full bg-[#000000] px-3 py-1.5 text-xs font-medium text-white">
-                  {product.badge}
-                </div>
-              )}
-              {savePct && (
-                <div className="absolute right-4 top-4 rounded-full bg-[#c9a96e] px-3 py-1.5 text-xs font-medium text-white">
-                  -{savePct}%
-                </div>
+          <div className="flex w-full flex-col gap-3 lg:sticky lg:top-28 lg:w-[46%] lg:self-start">
+            <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-[#ededed]">
+              {activeMedia?.type === "video" ? (
+                <ProductVideo
+                  key={activeMedia.src}
+                  src={activeMedia.src}
+                  poster={activeMedia.poster}
+                  label={product.name}
+                  className="h-full w-full"
+                />
+              ) : activeMedia ? (
+                <FramedImage
+                  key={activeMedia.src}
+                  src={activeMedia.src}
+                  alt={product.name}
+                  loading="eager"
+                  className="h-full w-full"
+                />
+              ) : null}
+              {soldOut && (
+                <span className="absolute left-4 top-4 rounded-full bg-white px-3 py-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-black shadow-sm">
+                  Sold out
+                </span>
               )}
             </div>
 
-            {images.length > 1 && (
-              <div className="mx-auto flex w-full max-w-[420px] gap-2.5 lg:max-w-none">
-                {images.map((img, index) => (
+            {media.length > 1 && (
+              <div className="flex w-full gap-2.5 overflow-x-auto pb-1">
+                {media.map((item, index) => (
                   <button
-                    key={index}
+                    key={`${item.src}-${index}`}
+                    type="button"
                     onClick={() => setActiveImage(index)}
-                    className={`relative aspect-square w-16 shrink-0 overflow-hidden rounded-md transition-opacity ${
-                      activeImage === index ? "opacity-100" : "opacity-40 hover:opacity-70"
+                    aria-label={item.type === "video" ? "Show video" : `Show image ${index + 1}`}
+                    aria-current={activeImage === index}
+                    className={`relative aspect-square w-16 shrink-0 overflow-hidden rounded-lg bg-[#ededed] ring-1 transition ${
+                      activeImage === index ? "ring-black" : "ring-transparent opacity-60 hover:opacity-100"
                     }`}
                   >
-                    <img
-                      src={img}
-                      alt={`${product.name} view ${index + 1}`}
-                      className="h-full w-full object-cover object-center"
-                    />
+                    <FramedImage src={item.type === "video" ? item.poster : item.src} depth={false} className="h-full w-full" />
+                    {item.type === "video" && (
+                      <span className="absolute inset-0 grid place-items-center bg-black/25" aria-hidden="true">
+                        <span className="grid h-6 w-6 place-items-center rounded-full bg-white/90 text-black">
+                          <Play size={11} className="translate-x-px" fill="currentColor" />
+                        </span>
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -398,153 +401,146 @@ const ProductDetails = ({ breadcrumbBase = "/shop" }) => {
           </div>
 
           {/* ─── RIGHT: Product Details ───────────────────────────────── */}
-          <div className="flex w-full flex-col gap-5 lg:w-[58%]">
+          <div className="flex w-full flex-col gap-5 lg:w-[54%]">
             <div className="flex flex-col gap-3">
-              <h1 className="font-serif text-[clamp(1.9rem,3.6vw,2.75rem)] leading-[1.1] text-[#000000]">
+              {product.category_name && (
+                <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-black/45">{product.category_name}</p>
+              )}
+              <h1 className="text-[clamp(1.75rem,3.2vw,2.5rem)] font-medium leading-[1.1] tracking-tight text-balance text-black">
                 {product.name}
               </h1>
 
-              <div className="flex items-center gap-2.5">
+              <a href="#reviews" className="flex w-fit items-center gap-2.5">
                 <RatingStars rating={rating} />
-                <span className="text-sm font-medium text-[#000000]">{totalReviews ? rating.toFixed(1) : "—"}</span>
-                <span className="text-sm text-[#000000]/40">
+                <span className="text-sm font-medium text-black">{totalReviews ? rating.toFixed(1) : "—"}</span>
+                <span className="text-sm text-black/40">
                   {totalReviews ? `(${totalReviews.toLocaleString()} reviews)` : "(No reviews yet)"}
                 </span>
-              </div>
+              </a>
             </div>
 
-            {/* Pricing */}
-            <div className="flex items-center gap-3 border-b border-[#000000]/10 pb-5">
-              <span className="text-2xl font-semibold text-[#000000]">
-                {product.price}
+            {/* Pricing + stock */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 pb-5">
+              <span className="text-2xl font-semibold tabular-nums text-black">
+                {formatPrice(product.price)}
               </span>
-              {product.discount && (
-                <span className="text-base text-[#000000]/35 line-through">
-                  {product.discount}
-                </span>
-              )}
-              {savePct && (
-                <span className="rounded-full bg-[#F1ECE3] px-2.5 py-1 text-xs font-semibold text-[#c9a96e]">
-                  Save {savePct}%
-                </span>
-              )}
+              <span className="flex items-center gap-2 text-sm text-black/65">
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 rounded-full ${soldOut ? "bg-black/30" : stock <= 5 ? "bg-amber-500" : "bg-emerald-600"}`}
+                />
+                {soldOut ? "Sold out" : stock <= 5 ? `Only ${stock} left` : "In stock"}
+              </span>
             </div>
 
-            {/* Quantity — bordered stepper, label and control aligned */}
+            {/* Quantity */}
             <div className="flex items-center justify-between pt-1">
-              <span className="text-sm font-medium text-[#000000]">Quantity</span>
-              <div className="flex items-center rounded-lg border border-[#000000]/15">
+              <span className="text-sm font-medium text-black">Quantity</span>
+              <div className="flex items-center rounded-full border border-black/15">
                 <button
+                  type="button"
                   onClick={() => handleQuantity(-1)}
                   aria-label="Decrease quantity"
-                  className="flex h-11 w-11 items-center justify-center text-[#000000]/60 transition-colors hover:text-[#000000] disabled:opacity-30"
-                  disabled={quantity <= 1}
+                  className="flex h-11 w-11 items-center justify-center text-black/60 transition-colors hover:text-black disabled:opacity-30"
+                  disabled={soldOut || quantity <= 1}
                 >
                   <Minus size={16} />
                 </button>
-                <span className="w-8 text-center text-sm font-semibold text-[#000000]">
+                <span className="w-8 text-center text-sm font-semibold tabular-nums text-black" aria-live="polite">
                   {quantity}
                 </span>
                 <button
+                  type="button"
                   onClick={() => handleQuantity(1)}
                   aria-label="Increase quantity"
-                  className="flex h-11 w-11 items-center justify-center text-[#000000]/60 transition-colors hover:text-[#000000] disabled:opacity-30"
-                  disabled={quantity >= 10}
+                  className="flex h-11 w-11 items-center justify-center text-black/60 transition-colors hover:text-black disabled:opacity-30"
+                  disabled={soldOut || quantity >= maxQty}
                 >
                   <Plus size={16} />
                 </button>
               </div>
             </div>
 
-            {/* Actions — Add to Bag leads, wishlist is a fixed square beside it */}
-            <div className="flex items-center gap-3">
-              <button
-                onClick={handleAddToBag}
-                className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[#000000] text-[15px] font-medium text-white transition-colors hover:bg-[#c9a96e] active:scale-[0.98]"
-              >
-                {justAdded ? (
-                  <>
-                    <Check size={16} /> Added to Bag
-                  </>
-                ) : (
-                  "Add to Bag"
-                )}
-              </button>
+            {/* Actions */}
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => addToBag(quantity)}
+                  disabled={soldOut || Boolean(pending)}
+                  className="flex h-12 flex-1 items-center justify-center gap-2 rounded-full border border-black bg-white text-[15px] font-medium text-black transition hover:bg-black hover:text-white active:scale-[0.98] disabled:cursor-not-allowed disabled:border-black/15 disabled:text-black/35 disabled:hover:bg-white"
+                >
+                  {soldOut ? "Sold out" : pending === "add" ? "Adding…" : "Add to bag"}
+                </button>
 
+                <button
+                  type="button"
+                  onClick={toggleWish}
+                  aria-label={isWishlisted ? "Remove from wishlist" : "Save to wishlist"}
+                  aria-pressed={isWishlisted}
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ring-1 transition-all active:scale-[0.97] ${
+                    isWishlisted
+                      ? "bg-black text-white ring-black"
+                      : "bg-white text-black ring-black/15 hover:ring-black/35"
+                  }`}
+                >
+                  <Heart size={18} fill={isWishlisted ? "currentColor" : "none"} />
+                </button>
+              </div>
               <button
-                onClick={handleToggleWishlist}
-                aria-label="Toggle wishlist"
-                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ring-1 transition-all active:scale-[0.97] ${
-                  isWishlisted
-                    ? "bg-[#000000] text-white ring-[#000000]"
-                    : "bg-white text-[#000000] ring-[#000000]/15 hover:ring-[#000000]/35"
-                }`}
+                type="button"
+                onClick={() => buyNow(quantity)}
+                disabled={soldOut || Boolean(pending)}
+                className="h-12 w-full rounded-full bg-black text-[15px] font-medium text-white transition hover:bg-black/85 active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-black/20"
               >
-                <Heart size={18} fill={isWishlisted ? "currentColor" : "none"} />
+                {pending === "buy" ? "Taking you to checkout…" : "Buy it now"}
               </button>
+              {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
             </div>
 
-            {/* Shipping / returns / checkout — a slim text strip, not boxed cards */}
-            <div className="grid grid-cols-1 divide-y divide-[#000000]/8 border-y border-[#000000]/8 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            {/* Shipping / returns / checkout */}
+            <div className="grid grid-cols-1 divide-y divide-black/8 border-y border-black/8 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
               <div className="flex items-center gap-2.5 py-3 sm:justify-center sm:py-4">
-                <Truck size={15} className="text-[#000000]/50" />
-                <span className="text-[13px] text-[#000000]/65">Free shipping over $80</span>
+                <Truck size={15} className="text-black/50" />
+                <span className="text-[13px] text-black/65">
+                  {shipping.hasThreshold ? `Free shipping over ${formatPrice(shipping.threshold)}` : "Nationwide delivery"}
+                </span>
               </div>
               <div className="flex items-center gap-2.5 py-3 sm:justify-center sm:py-4">
-                <RotateCcw size={15} className="text-[#000000]/50" />
-                <span className="text-[13px] text-[#000000]/65">30-day returns</span>
+                <RotateCcw size={15} className="text-black/50" />
+                <Link to="/shipping-returns" className="text-[13px] text-black/65 hover:text-black">Easy returns</Link>
               </div>
               <div className="flex items-center gap-2.5 py-3 sm:justify-center sm:py-4">
-                <ShieldCheck size={15} className="text-[#000000]/50" />
-                <span className="text-[13px] text-[#000000]/65">Secure checkout</span>
+                <ShieldCheck size={15} className="text-black/50" />
+                <span className="text-[13px] text-black/65">Secure checkout</span>
               </div>
             </div>
 
             {/* Description */}
             {product.description && (
               <div className="flex flex-col gap-2">
-                <h3 className="font-serif text-lg text-[#000000]">Description</h3>
-                <p className="text-sm leading-relaxed text-[#000000]/65">
+                <h2 className="text-lg font-medium text-black">Description</h2>
+                <p className="max-w-[65ch] whitespace-pre-line text-sm leading-relaxed text-black/65">
                   {product.description}
                 </p>
               </div>
             )}
 
             {/* Specifications */}
-            <div className="flex flex-col gap-3">
-              <h3 className="font-serif text-lg text-[#000000]">Specifications</h3>
-              <dl className="flex flex-col gap-2.5">
-                {product.material && (
-                  <div className="flex items-center justify-between border-b border-[#000000]/8 pb-2">
-                    <dt className="text-sm text-[#000000]/45">Fragrance Notes</dt>
-                    <dd className="text-sm font-medium text-[#000000]">{product.material}</dd>
-                  </div>
-                )}
-                {product.care && (
-                  <div className="flex items-center justify-between border-b border-[#000000]/8 pb-2">
-                    <dt className="text-sm text-[#000000]/45">Care</dt>
-                    <dd className="text-sm font-medium text-[#000000]">{product.care}</dd>
-                  </div>
-                )}
-                {product.category && (
-                  <div className="flex items-center justify-between border-b border-[#000000]/8 pb-2">
-                    <dt className="text-sm text-[#000000]/45">Category</dt>
-                    <dd className="text-sm font-medium text-[#000000]">{product.category}</dd>
-                  </div>
-                )}
-                {product.warranty && (
-                  <div className="flex items-center justify-between border-b border-[#000000]/8 pb-2">
-                    <dt className="text-sm text-[#000000]/45">Warranty</dt>
-                    <dd className="text-sm font-medium text-[#000000]">{product.warranty}</dd>
-                  </div>
-                )}
-              </dl>
-            </div>
+            {product.specifications && (
+              <div className="flex flex-col gap-2">
+                <h2 className="text-lg font-medium text-black">Specifications</h2>
+                <p className="max-w-[65ch] whitespace-pre-line text-sm leading-relaxed text-black/65">
+                  {product.specifications}
+                </p>
+              </div>
+            )}
+
           </div>
         </div>
 
         {/* ─── Reviews (full width, own breathing room) ────────────────── */}
-        <div className="mt-16 border-t border-[#000000]/10 pt-14 sm:mt-20 sm:pt-16">
+        <div id="reviews" className="mt-16 scroll-mt-28 border-t border-black/10 pt-14 sm:mt-20 sm:pt-16">
           <ReviewsSection productId={product.id} isAuthenticated={isAuthenticated} />
         </div>
       </div>

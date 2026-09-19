@@ -17,7 +17,7 @@ export const sendOrderConfirmationEmail = async (email, orderId, total) => {
     return await sendMail({
       to: email,
       subject: "Order Confirmation - ZeeScents",
-      html: `<h1>Thank you for your order!</h1><p>Your order #${orderId} for $${total} has been confirmed.</p>`
+      html: `<h1>Thank you for your order!</h1><p>Your order #${orderId} for Rs ${Number(total).toLocaleString("en-PK")} has been confirmed.</p>`
     });
   } catch (error) { console.error("Order email error:", error.message); return null; }
 };

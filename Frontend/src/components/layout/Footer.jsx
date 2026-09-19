@@ -168,7 +168,7 @@ const Footer = () => {
                 )}
                 <p className="max-w-sm text-sm leading-relaxed text-white/50">
                   {brand.tagline ||
-                    "Minimal luxury for those who dress with intention. Curated drops, timeless pieces."}
+                    "Long-lasting fragrances, oud and attars — crafted to become part of your signature."}
                 </p>
               </div>
 

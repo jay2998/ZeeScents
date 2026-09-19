@@ -3,7 +3,9 @@ import { fetchProductsRequest, fetchProductBySlugRequest } from "../../api/produ
 
 export const fetchProducts = createAsyncThunk("products/fetchAll", async (_, thunkAPI) => {
   try {
-    const response = await fetchProductsRequest();
+    // The API defaults to 20 per page; the storefront filters client-side, so
+    // ask for the full catalogue (the API caps this at 100).
+    const response = await fetchProductsRequest({ limit: 100 });
     return response.data;
   } catch (error) {
     return thunkAPI.rejectWithValue(error.response?.data || { message: "Failed to fetch products" });

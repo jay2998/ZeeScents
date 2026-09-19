@@ -3,18 +3,20 @@ import { useSelector } from "react-redux";
 import HeroSection from "../components/sections/HeroSection";
 import { Mail, MapPin, Phone, Send } from "lucide-react";
 import { BsFacebook, BsInstagram, BsTwitter } from "react-icons/bs";
-import { getCmsSection } from "../utils/cms";
+import { getCmsSection, useCmsReady } from "../utils/cms";
 import { resolveImg } from "../utils/resolveImg";
+import FramedImage from "../components/ui/FramedImage";
+import HoverAccordion from "../components/ui/HoverAccordion";
 import { submitContactRequest } from "../api/contactApi";
 
 const Contact = () => {
-  const [openFaq, setOpenFaq] = useState(null);
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
   const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
   const pages = useSelector((state) => state.site.pages);
+  const cmsReady = useCmsReady();
   const storeInfo = useSelector((state) => state.site.storeInfo);
   // Editable from the admin Website Editor -> Contact page (heading/subtitle)
  const formText = getCmsSection(pages, "contact", "form_text") || {};
@@ -52,7 +54,8 @@ const Contact = () => {
     <div className="bg-white">
       <HeroSection
   mode="contact"
-  image={resolveImg(formText.image)}
+  ready={cmsReady}
+  image={cmsReady ? resolveImg(formText.image) : ""}
   imagePosition={formText.imagePosition || "center center"}
   mobileImagePosition={formText.mobileImagePosition || "90% 22%"}
   badge={{ label: formText.badgeLabel || "Hello", text: formText.badgeText || "We'd love to hear from you" }}
@@ -80,11 +83,12 @@ const Contact = () => {
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-10">
             <div className="relative min-h-[420px] overflow-hidden rounded-[24px] sm:min-h-[520px] lg:min-h-[640px]">
-              <img
-  src={resolveImg(info.image)}
-  alt={info.imageAlt || "Get in touch with ZeeScents"}
-  className="absolute inset-0 h-full w-full object-cover"
-/>
+              <FramedImage
+                src={resolveImg(info.image)}
+                alt={info.imageAlt || "Get in touch with ZeeScents"}
+                tolerance={0.08}
+                className="absolute inset-0"
+              />
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/5" />
 
               <div className="absolute left-4 top-4 z-10 flex flex-col items-center sm:left-6 sm:top-6">
@@ -175,37 +179,11 @@ const Contact = () => {
             </div>
           </div>
 
-          <div className="flex flex-col gap-3">
-            {FAQS.map((faq, i) => (
-              <button
-                key={i}
-                type="button"
-                className="cursor-pointer overflow-hidden rounded-2xl border border-black/6 bg-[#f8f8f8] text-left"
-                onClick={() => setOpenFaq(openFaq === i ? null : i)}
-              >
-                <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6">
-                  <span className="text-sm font-semibold text-black sm:text-base">
-                    {faq.q}
-                  </span>
-                  <span
-                    className={`text-[#c9a96e] transition-transform duration-300 ${
-                      openFaq === i ? "rotate-45" : ""
-                    }`}
-                  >
-                    +
-                  </span>
-                </div>
-                {openFaq === i && (
-                  <div className="px-4 pb-4 sm:px-6 sm:pb-5">
-                    <p className="text-sm leading-relaxed text-black/50">
-                      {faq.a}
-                    </p>
-                  </div>
-                )}
-              </button>
-            ))}
-            {!FAQS.length && <p className="py-4 text-sm text-black/50">FAQs will be available soon.</p>}
-          </div>
+          {FAQS.length ? (
+            <HoverAccordion items={FAQS} />
+          ) : (
+            <p className="py-4 text-sm text-black/50">FAQs will be available soon.</p>
+          )}
         </div>
       </section>
     </div>

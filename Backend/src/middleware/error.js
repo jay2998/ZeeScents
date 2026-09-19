@@ -8,6 +8,16 @@ export const errorHandler = (err, req, res, next) => {
     return sendError(res, "A record with that information already exists.", 400);
   }
 
+  // Upload limits (multer) — tell the admin exactly what to change.
+  if (err.name === "MulterError") {
+    const messages = {
+      LIMIT_FILE_SIZE: "That file is too large. Product videos can be up to 200MB and images up to 50MB.",
+      LIMIT_FILE_COUNT: "Too many files. A product can have up to 5 images and 1 video.",
+      LIMIT_UNEXPECTED_FILE: "Too many files. A product can have up to 5 images and 1 video.",
+    };
+    return sendError(res, messages[err.code] || err.message, 400);
+  }
+
   // Handle JWT errors
   if (err.name === "JsonWebTokenError") {
     return sendError(res, "Invalid token.", 401);

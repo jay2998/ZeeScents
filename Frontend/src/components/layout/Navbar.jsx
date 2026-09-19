@@ -1,6 +1,6 @@
-import { Handbag, Search, User, List, X,  } from "lucide-react";
-import { useEffect, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Handbag, Heart, Search, User, List, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import {
   openLogin,
@@ -13,7 +13,10 @@ import {
 import AuthModal from "../auth/AuthModal";
 import CartSidebar from "../cart/CartSidebar";
 import SearchModal from "../searchModal";
-import { BsFacebook, BsInstagram, BsTwitter } from "react-icons/bs";
+import { BsFacebook, BsInstagram, BsTiktok, BsTwitter, BsYoutube } from "react-icons/bs";
+import { getCmsSection } from "../../utils/cms";
+import { formatPrice } from "../../utils/price";
+import { useShipping } from "../../utils/shipping";
 
 const NAV_LINKS = [
   { name: "HOME", path: "/" },
@@ -22,15 +25,40 @@ const NAV_LINKS = [
   { name: "CONTACT", path: "/contact" },
 ];
 
+const SOCIAL_ICONS = { instagram: BsInstagram, facebook: BsFacebook, twitter: BsTwitter, x: BsTwitter, tiktok: BsTiktok, youtube: BsYoutube };
+
+// Product pages live under /shop/:slug, so they highlight SHOP too.
+const isLinkActive = (link, pathname) =>
+  pathname === link.path || (link.path === "/shops" && pathname.startsWith("/shop/"));
+
 const Navbar = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const dispatch = useDispatch();
   const authModal = useSelector((state) => state.ui.authModal);
   const isCartOpen = useSelector((state) => state.ui.isCartOpen);
   const isSearchOpen = useSelector((state) => state.ui.isSearchOpen);
+  const { isAuthenticated, user } = useSelector((state) => state.auth);
   const cartCount = useSelector((state) =>
     (state.cart?.items || []).reduce((sum, item) => sum + item.quantity, 0),
   );
+  const wishlistCount = useSelector((state) => state.wishlist?.items?.length || 0);
+  const pages = useSelector((state) => state.site.pages);
+  const socials = (getCmsSection(pages, "global_footer", "socials")?.socials || [])
+    .map((social) => ({ ...social, Icon: SOCIAL_ICONS[String(social.platform || "").toLowerCase()] }))
+    .filter((social) => social.Icon && social.url);
+  const shipping = useShipping(0);
+
+  const closeCartDrawer = useCallback(() => dispatch(closeCart()), [dispatch]);
+  const closeSearchModal = useCallback(() => dispatch(closeSearch()), [dispatch]);
+
+  const handleAccount = () => {
+    if (!isAuthenticated) {
+      dispatch(openLogin());
+      return;
+    }
+    navigate(user?.role?.toLowerCase() === "admin" ? "/adminDashboard" : "/dashboard");
+  };
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 const whiteNavbarPages = [
@@ -112,11 +140,12 @@ const navbarSolid = isWhiteNavbar || isScrolled || isMobileMenuOpen;
 
           <div className="hidden items-center lg:flex">
             {NAV_LINKS.map((link) => {
-              const isActive = location.pathname === link.path;
+              const isActive = isLinkActive(link, location.pathname);
               return (
                 <Link
                   key={link.name}
                   to={link.path}
+                  aria-current={isActive ? "page" : undefined}
                   className={`relative px-4 py-2 font-mono text-[13px] uppercase tracking-[0.06em] no-underline transition-colors duration-200 after:absolute after:bottom-1 after:left-4 after:right-4 after:h-px after:origin-left after:bg-[#c9a96e] after:transition-transform after:duration-200 after:content-[''] ${
   isActive
     ? `after:scale-x-100 ${navbarSolid ? "text-black" : "text-white"}`
@@ -138,23 +167,37 @@ const navbarSolid = isWhiteNavbar || isScrolled || isMobileMenuOpen;
               <Search size={16} />
             </button>
             <Link
-              to="/cart"
-              className={`relative ${iconClass()}`}
-              aria-label="Go to cart"
+              to="/wishlist"
+              className={`relative hidden sm:block ${iconClass("ghost")}`}
+              aria-label={wishlistCount > 0 ? `Wishlist, ${wishlistCount} saved` : "Wishlist"}
             >
-              <Handbag size={16} />
-              {cartCount > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#c9a96e] px-1 text-[10px] font-semibold text-white">
-                  {cartCount}
+              <Heart size={16} />
+              {wishlistCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#c9a96e] px-1 text-[10px] font-semibold tabular-nums text-white">
+                  {wishlistCount}
                 </span>
               )}
             </Link>
             <button
-              onClick={() => dispatch(openLogin())}
+              type="button"
+              onClick={handleAccount}
               className={iconClass()}
-              aria-label="Open login"
+              aria-label={isAuthenticated ? "My account" : "Sign in"}
             >
               <User size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => dispatch(openCart())}
+              className={`relative ${iconClass()}`}
+              aria-label={cartCount > 0 ? `Open bag, ${cartCount} items` : "Open bag"}
+            >
+              <Handbag size={16} />
+              {cartCount > 0 && (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#c9a96e] px-1 text-[10px] font-semibold tabular-nums text-white">
+                  {cartCount}
+                </span>
+              )}
             </button>
 
             <button
@@ -216,8 +259,8 @@ const navbarSolid = isWhiteNavbar || isScrolled || isMobileMenuOpen;
             </div>
 
             <div className="flex flex-col gap-2">
-              {NAV_LINKS.map((link, i) => {
-                const isActive = location.pathname === link.path;
+              {[...NAV_LINKS, { name: wishlistCount ? `WISHLIST (${wishlistCount})` : "WISHLIST", path: "/wishlist" }].map((link, i) => {
+                const isActive = isLinkActive(link, location.pathname);
                 return (
                   <Link
                     key={link.name}
@@ -251,37 +294,51 @@ const navbarSolid = isWhiteNavbar || isScrolled || isMobileMenuOpen;
 
             <div className="mt-8 rounded-3xl bg-black px-5 py-5 text-white">
               <p className="font-mono text-[11px] uppercase tracking-[0.25em] text-white/50">
-                New season
+                Signature scents
               </p>
               <p className="mt-3 text-[15px] leading-6 text-white/90">
-                Explore elevated essentials, curated drops, and timeless pieces.
+                Long-lasting fragrances, oud and attars, made to become part of your everyday.
               </p>
+              <Link
+                to="/shops"
+                onClick={closeMobileMenu}
+                className="mt-4 inline-flex rounded-full bg-white px-5 py-2.5 text-sm font-medium text-black transition hover:bg-white/90"
+              >
+                Shop all fragrances
+              </Link>
 
-              <div className="mt-5 flex items-center gap-3">
-                <a href="/" className="rounded-full bg-white/10 p-2 transition-colors hover:bg-white/20" aria-label="Instagram">
-                  <BsInstagram size={16} />
-                </a>
-                <a href="/" className="rounded-full bg-white/10 p-2 transition-colors hover:bg-white/20" aria-label="Facebook">
-                  <BsFacebook size={16} />
-                </a>
-                <a href="/" className="rounded-full bg-white/10 p-2 transition-colors hover:bg-white/20" aria-label="Twitter">
-                  <BsTwitter size={16} />
-                </a>
-              </div>
+              {socials.length > 0 && (
+                <div className="mt-5 flex items-center gap-3">
+                  {socials.map(({ platform, url, Icon }) => (
+                    <a
+                      key={`${platform}-${url}`}
+                      href={url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-full bg-white/10 p-2 transition-colors hover:bg-white/20"
+                      aria-label={platform}
+                    >
+                      <Icon size={16} />
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
-          <div className="border-t border-black/10 px-5 py-4">
-            <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-black/40">
-              Free shipping on orders over $150
-            </p>
-          </div>
+          {shipping.hasThreshold && (
+            <div className="border-t border-black/10 px-5 py-4">
+              <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-black/40">
+                Free shipping on orders over {formatPrice(shipping.threshold)}
+              </p>
+            </div>
+          )}
         </div>
       </div>
 
       <AuthModal view={authModal} onClose={() => dispatch(closeAuth())} />
-      <CartSidebar isOpen={isCartOpen} onClose={() => dispatch(closeCart())} />
-      <SearchModal isOpen={isSearchOpen} onClose={() => dispatch(closeSearch())} />
+      <CartSidebar isOpen={isCartOpen} onClose={closeCartDrawer} />
+      <SearchModal isOpen={isSearchOpen} onClose={closeSearchModal} />
     </>
   );
 };

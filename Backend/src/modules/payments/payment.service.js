@@ -1,4 +1,5 @@
 import pool from "../../config/db.js";
+import { withTransaction } from "../../utils/transaction.js";
 
 export class PaymentService {
   // Business's JazzCash/Easypaisa receiving account numbers, configured by
@@ -31,26 +32,42 @@ export class PaymentService {
     if (payment.status !== "pending")
       throw Object.assign(new Error("Proof has already been submitted for this order"), { status: 400 });
 
-    await pool.query(
-      "UPDATE payments SET status = 'submitted', transaction_id = ?, receipt_path = ?, submitted_at = NOW() WHERE id = ?",
+    // Compare-and-set: only a still-pending payment can take the proof, so
+    // two quick submissions can't both be accepted (or overwrite each other).
+    const [update] = await pool.query(
+      "UPDATE payments SET status = 'submitted', transaction_id = ?, receipt_path = ?, submitted_at = NOW() WHERE id = ? AND status = 'pending'",
       [transactionId?.trim() || null, receiptPath, payment.id]
     );
+    if (update.affectedRows !== 1)
+      throw Object.assign(new Error("Proof has already been submitted for this order"), { status: 409 });
     return { status: "submitted" };
   }
 
   static async adminVerify(paymentId, approve) {
-    const [rows] = await pool.query("SELECT * FROM payments WHERE id = ?", [paymentId]);
-    const payment = rows[0];
-    if (!payment) throw Object.assign(new Error("Payment not found"), { status: 404 });
-    if (payment.status !== "submitted")
-      throw Object.assign(new Error("Only payments with submitted proof can be verified"), { status: 400 });
+    const [lookup] = await pool.query("SELECT order_id FROM payments WHERE id = ?", [paymentId]);
+    if (!lookup[0]) throw Object.assign(new Error("Payment not found"), { status: 404 });
 
-    const newStatus = approve ? "paid" : "failed";
-    await pool.query("UPDATE payments SET status = ?, verified_at = NOW() WHERE id = ?", [newStatus, payment.id]);
-    if (approve) {
-      await pool.query("UPDATE orders SET status = 'processing' WHERE id = ?", [payment.order_id]);
-    }
-    return { status: newStatus };
+    // Lock the order, then the payment — the same order customer/admin
+    // cancellation uses — so a verification and a cancellation of the same
+    // order are serialised instead of racing (or deadlocking).
+    return withTransaction(async (connection) => {
+      const [orders] = await connection.query("SELECT id, status FROM orders WHERE id = ? FOR UPDATE", [lookup[0].order_id]);
+      const [payments] = await connection.query("SELECT * FROM payments WHERE id = ? FOR UPDATE", [paymentId]);
+      const order = orders[0];
+      const payment = payments[0];
+      if (!payment) throw Object.assign(new Error("Payment not found"), { status: 404 });
+      if (payment.status !== "submitted")
+        throw Object.assign(new Error("This payment has already been reviewed"), { status: 409 });
+      if (approve && order?.status === "cancelled")
+        throw Object.assign(new Error("This order was cancelled, so its payment can't be approved"), { status: 409 });
+
+      const newStatus = approve ? "paid" : "failed";
+      await connection.query("UPDATE payments SET status = ?, verified_at = NOW() WHERE id = ?", [newStatus, payment.id]);
+      if (approve && order?.status === "pending") {
+        await connection.query("UPDATE orders SET status = 'processing' WHERE id = ?", [order.id]);
+      }
+      return { status: newStatus };
+    });
   }
 
   static async adminList() {
