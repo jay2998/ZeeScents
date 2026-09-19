@@ -40,12 +40,8 @@ export const sendOrderConfirmationEmail = async (email, orderId, total) => {
     return await sendMail({
       to: email,
       subject: "Order Confirmation - ZeeScents",
-<<<<<<< HEAD
       text: `Thank you for your order! Your order #${orderId} for PKR ${amount} has been confirmed.`,
       html: renderEmail({ title: "Order Confirmed", previewText: `Your ZeeScents order #${orderId} is confirmed.`, bodyHtml: `<p style="margin:0 0 24px;">Thank you for your order!</p><p style="margin:0;">Your order <strong>#${order}</strong> for <strong>PKR ${amount}</strong> has been confirmed. We&rsquo;ll keep you updated as it moves through delivery.</p>` }),
-=======
-      html: `<h1>Thank you for your order!</h1><p>Your order #${orderId} for Rs ${Number(total).toLocaleString("en-PK")} has been confirmed.</p>`
->>>>>>> a9d9375336bc13fc4e67ccacd5712e6c7aec6e90
     });
   } catch (error) { console.error("Order email error:", error.message); return null; }
 };
