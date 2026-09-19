@@ -242,6 +242,21 @@ export const Settings = () => {
         <SectionCard icon={Bell} title="Notifications" description="Control which emails your team receives." onSubmit={save("notifications")} saving={saving === "notifications"}>
           <div className="mb-4 space-y-3">
             <Toggle label="New order emails" description="Get an email when a customer places an order." checked={form.notifications.orderEmails} onChange={(v) => update("notifications", "orderEmails", v)} />
+            {form.notifications.orderEmails && (
+              <FormField
+                label="Send order emails to"
+                htmlFor="n-order-email"
+                hint={`The inbox that receives every new order. Leave empty to use the support email${form.store.supportEmail ? ` (${form.store.supportEmail})` : ""}.`}
+              >
+                <TextInput
+                  id="n-order-email"
+                  type="email"
+                  placeholder={form.store.supportEmail || "owner@example.com"}
+                  value={form.notifications.orderEmailRecipient || ""}
+                  onChange={(e) => update("notifications", "orderEmailRecipient", e.target.value.trim())}
+                />
+              </FormField>
+            )}
             <Toggle label="Low stock alerts" description="Get warned when a product is running low." checked={form.notifications.lowStockAlerts} onChange={(v) => update("notifications", "lowStockAlerts", v)} />
             <Toggle label="Marketing performance emails" description="Periodic summaries of promotions and campaigns." checked={form.notifications.marketingEmails} onChange={(v) => update("notifications", "marketingEmails", v)} />
           </div>

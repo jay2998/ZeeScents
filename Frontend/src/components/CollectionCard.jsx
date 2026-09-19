@@ -1,6 +1,7 @@
 import { useState } from "react";
 import money from "../assets/money.svg";
 import { Link } from "react-router-dom";
+import FramedImage from "./ui/FramedImage";
 
 const CollectionCard = ({
   images,
@@ -32,31 +33,16 @@ const CollectionCard = ({
         pointerEvents: i === current ? "auto" : "none",
       }}
     >
-      {/* Background */}
-      <img
+      {/* Shown whole, never cropped; any gap continues the image's own edges. */}
+      <FramedImage
         src={img}
-        alt=""
-        aria-hidden="true"
-        className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl"
+        alt={`Collection ${i + 1}`}
+        draggable={false}
+        className="absolute inset-0"
       />
-
-      {/* Dark/light overlay over background */}
-      <div className="absolute inset-0 bg-black/20" />
-
-      {/* Actual image */}
-      <div className="relative z-[1] flex h-full w-full items-center justify-center p-3 sm:p-4">
-        <img
-          src={img}
-          alt={`Collection ${i + 1}`}
-          className="max-h-full max-w-full object-contain"
-          loading="lazy"
-          draggable={false}
-        />
-      </div>
     </div>
   ))}
 
-  <div className="absolute inset-0 z-[2] bg-gradient-to-t from-black/20 via-transparent to-transparent" />
 
   <div className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-full bg-black/30 px-3 py-2 backdrop-blur-md">
     {images.map((_, i) => (

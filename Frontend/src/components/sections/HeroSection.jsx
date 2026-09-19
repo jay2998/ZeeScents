@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useId, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { Link } from "react-router-dom";
 import FramedImage from "../ui/FramedImage";
 import Breadcrumbs from "../ui/Breadcrumbs";
@@ -19,7 +19,6 @@ const HeroSection = ({
   showScrollCue = true,
   children,
   imagePosition = "center center",
-  mobileImagePosition,
   textAlign = "left",
   overlay = 55,
   ready = true,
@@ -30,8 +29,6 @@ const HeroSection = ({
   const handleImageLoad = useCallback((event) => setLoadedImage(event.currentTarget.getAttribute("src")), []);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   const sectionRef = useRef(null);
-  const rawId = useId();
-  const heroImgClass = `hero-img-${rawId.replace(/[:]/g, "")}`;
   const isHomeHero = mode === "hero";
   const isInner = INNER_MODES.includes(mode);
   const align = isHomeHero ? textAlign : "left";
@@ -75,23 +72,39 @@ const HeroSection = ({
   return (
     <section
       ref={sectionRef}
-      className="relative -mt-16 flex h-[100svh] w-full overflow-hidden bg-[#050505] md:-mt-20 md:h-[100dvh]"
+      className="relative -mt-16 flex w-full flex-col overflow-hidden bg-[#050505] md:-mt-20 md:h-[100dvh] md:flex-row"
     >
-      {/* Nothing is painted until the real image has loaded — the dark
-          backdrop holds the space — and the image is framed so an upload of
-          any shape shows in full (see FramedImage). */}
+      {/* Phones: the image at its own shape — full width, natural height,
+          never cropped and never padded — with the text below it. A wide
+          banner can't fill a tall phone screen without one or the other. */}
+      <div className={`relative w-full md:hidden ${imageLoaded ? "" : "min-h-[45svh]"}`}>
+        {image && (
+          <img
+            key={image}
+            src={image}
+            alt=""
+            fetchPriority="high"
+            onLoad={handleImageLoad}
+            className={`block h-auto w-full transition-opacity duration-700 ${imageLoaded ? "opacity-100" : "opacity-0"}`}
+          />
+        )}
+        {/* Keeps the white navbar icons readable, and blends into the text area. */}
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/45 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#050505] to-transparent" />
+      </div>
+
+      {/* Desktop: full-screen; an image of a different shape is shown whole,
+          with its own edge colours continuing to the screen edge (FramedImage).
+          Nothing is painted until the real image has loaded. */}
       {image && (
         <FramedImage
           key={image}
           src={image}
           loading="eager"
           fetchPriority="high"
-          tolerance={0.08}
-          depth={false}
           onLoad={handleImageLoad}
-          imgClassName={heroImgClass}
-          position={mobileImagePosition ? undefined : imagePosition}
-          className={`absolute inset-0 z-0 transition-[opacity,scale] duration-[1.4s] ease-out ${
+          position={imagePosition}
+          className={`absolute inset-0 z-0 hidden transition-[opacity,scale] duration-[1.4s] ease-out md:block ${
             imageLoaded ? "scale-100 opacity-100" : "scale-110 opacity-0"
           }`}
           style={{
@@ -104,26 +117,26 @@ const HeroSection = ({
       )}
 
       <div
-        className="absolute inset-0 z-[1]"
+        className="absolute inset-0 z-[1] hidden md:block"
         style={{
           background: `linear-gradient(to right, rgba(5,5,5,${overlay / 100}) 0%, rgba(5,5,5,${Math.max(overlay - 25, 0) / 100}) 45%, rgba(5,5,5,0.1) 70%, transparent 100%)`,
         }}
       />
       <div
-        className="absolute inset-0 z-[1]"
+        className="absolute inset-0 z-[1] hidden md:block"
         style={{
           background: "linear-gradient(to top, rgba(5,5,5,0.7) 0%, transparent 40%)",
         }}
       />
       <div
-        className="absolute bottom-0 left-0 right-0 z-[1] h-32"
+        className="absolute bottom-0 left-0 right-0 z-[1] hidden h-32 md:block"
         style={{
           background: "linear-gradient(to top, rgba(5,5,5,0.8) 0%, transparent 100%)",
         }}
       />
 
       <div
-        className={`relative z-10 mr-auto flex w-full max-w-7xl flex-col justify-center ${PAGE_HERO_PADDING} pt-20 ${alignClass}`}
+        className={`relative z-10 mr-auto flex w-full max-w-7xl flex-col justify-center ${PAGE_HERO_PADDING} pb-14 pt-4 md:pb-0 md:pt-20 ${alignClass}`}
       >
         <div className="w-full max-w-3xl xl:max-w-4xl">
           {isInner && (
@@ -234,14 +247,6 @@ const HeroSection = ({
         </div>
       </div>
 
-      {mobileImagePosition && (
-        <style>{`
-          .${heroImgClass} { object-position: ${mobileImagePosition}; }
-          @media (min-width: 768px) {
-            .${heroImgClass} { object-position: ${imagePosition}; }
-          }
-        `}</style>
-      )}
     </section>
   );
 };

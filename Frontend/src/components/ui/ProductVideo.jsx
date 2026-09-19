@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
+import { paintEdgeFill } from "./edgeFill";
 
 // Inline product reel: plays automatically, muted and looping, with no
 // player controls — it reads as a moving product photo.
 //
 // Framing matches FramedImage: if the video's shape is close to the frame's
 // it fills it; otherwise (usually a portrait reel in a square or landscape
-// frame) the whole video is shown and the sides are filled with a blurred,
-// colour-matched backdrop taken from one frame of the video. That backdrop
-// is drawn once to a tiny canvas — no second video decode — and a canvas
+// frame) the whole video is shown and the gap is filled by extending the
+// colours of the video's own edges, taken from its first frame (edgeFill.js).
+// It's drawn once to a tiny canvas — no second video decode — and a canvas
 // displays fine even when the video is served from another origin.
 //
 // It only plays while on screen, and for visitors who prefer reduced motion
@@ -19,7 +20,7 @@ const cropFraction = (a, b) => 1 - Math.min(a, b) / Math.max(a, b);
 const prefersReducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-export default function ProductVideo({ src, poster, label = "", className = "", tolerance = 0.04 }) {
+export default function ProductVideo({ src, label = "", className = "", tolerance = 0.005 }) {
   const frameRef = useRef(null);
   const videoRef = useRef(null);
   const backdropRef = useRef(null);
@@ -59,20 +60,16 @@ export default function ProductVideo({ src, poster, label = "", className = "", 
     return () => observer.disconnect();
   }, [playing, src]);
 
-  const paintBackdrop = () => {
-    const video = videoRef.current;
-    const canvas = backdropRef.current;
-    if (!video || !canvas || !video.videoWidth) return;
-    try {
-      canvas.getContext("2d")?.drawImage(video, 0, 0, canvas.width, canvas.height);
-    } catch {
-      // Nothing to paint — the neutral background shows instead.
-    }
-  };
-
   const loaded = videoRatio !== null;
   const fits = loaded && frameRatio !== null && cropFraction(videoRatio, frameRatio) <= tolerance;
-  const framed = loaded && !fits;
+  const framed = loaded && frameRatio !== null && !fits;
+
+  // Extend the video's edges into the gap (painted from its first frame).
+  useEffect(() => {
+    if (!framed || !ready) return;
+    const video = videoRef.current;
+    paintEdgeFill(backdropRef.current, video, video?.videoWidth, video?.videoHeight, frameRatio);
+  }, [framed, ready, frameRatio]);
 
   const togglePlay = () => {
     const video = videoRef.current;
@@ -88,17 +85,10 @@ export default function ProductVideo({ src, poster, label = "", className = "", 
 
   return (
     <div ref={frameRef} className={`relative overflow-hidden bg-[#ededed] ${className}`}>
-      {/* Poster image while the first frame loads, so the slot never flashes empty. */}
-      {poster && !ready && (
-        <img src={poster} alt="" aria-hidden="true" className="absolute inset-0 h-full w-full scale-110 object-cover blur-2xl" />
-      )}
-
       <canvas
         ref={backdropRef}
-        width={24}
-        height={24}
         aria-hidden="true"
-        className={`absolute inset-0 h-full w-full scale-125 blur-2xl saturate-[1.1] transition-opacity duration-500 ${
+        className={`absolute inset-0 h-full w-full scale-[1.06] blur-[10px] transition-opacity duration-500 ${
           framed && ready ? "opacity-100" : "opacity-0"
         }`}
       />
@@ -123,7 +113,6 @@ export default function ProductVideo({ src, poster, label = "", className = "", 
           }}
           onLoadedData={() => {
             setReady(true);
-            paintBackdrop();
           }}
           onError={() => setFailed(true)}
           onContextMenu={(event) => event.preventDefault()}

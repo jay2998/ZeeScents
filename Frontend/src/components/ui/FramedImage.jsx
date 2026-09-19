@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { paintEdgeFill } from "./edgeFill";
 
-// Shows a store-owner-uploaded image inside a fixed frame without cutting it
-// off, whatever its size or orientation.
+// Shows a store-owner-uploaded image inside a fixed frame WITHOUT EVER
+// CUTTING IT, whatever its size or orientation.
 //
 // Once the image loads we compare its shape to the frame's:
-//  • close enough (within `tolerance` of the frame's area) → it fills the
-//    frame edge to edge (object-cover), losing at most a sliver.
-//  • otherwise (a portrait photo in a landscape frame, a wide banner in a
-//    square card, an off-centre crop…) → the whole image is shown
-//    (object-contain) and the empty space is filled with a blurred, enlarged
-//    copy of the same image, with a soft shadow for depth. Nothing is cut.
+//  • same shape (within `tolerance`, a fraction of a percent by default) →
+//    it fills the frame edge to edge.
+//  • different shape → the whole image is shown, and the leftover space is
+//    filled by extending the colours of the image's own outer edge (see
+//    edgeFill.js). On studio shots with a plain background this is
+//    seamless — the background just continues to the frame's edge.
 //
 // The wrapper takes the caller's sizing/positioning via `className` (e.g.
 // "absolute inset-0" or "h-20 w-20 rounded-xl"). A broken or missing image
@@ -18,6 +19,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const cropFraction = (imageRatio, frameRatio) =>
   1 - Math.min(imageRatio, frameRatio) / Math.max(imageRatio, frameRatio);
 
+// A mask that fades the contained picture's own edges (only on the sides
+// that border a gap) over ~3% of its size. Percentages are of the frame.
+const FEATHER = 0.03;
+function edgeFeatherMask(imageRatio, frameRatio) {
+  const pillarbox = imageRatio < frameRatio;
+  const span = pillarbox ? imageRatio / frameRatio : frameRatio / imageRatio; // picture size / frame size
+  const start = ((1 - span) / 2) * 100;
+  const end = 100 - start;
+  const fade = span * FEATHER * 100;
+  const direction = pillarbox ? "to right" : "to bottom";
+  return `linear-gradient(${direction}, transparent ${start}%, #000 ${start + fade}%, #000 ${end - fade}%, transparent ${end}%)`;
+}
+
 export default function FramedImage({
   src,
   alt = "",
@@ -25,8 +39,7 @@ export default function FramedImage({
   imgClassName = "",
   style,
   position,
-  tolerance = 0.04,
-  depth = true,
+  tolerance = 0.005,
   loading = "lazy",
   fetchPriority,
   onLoad,
@@ -35,6 +48,7 @@ export default function FramedImage({
 }) {
   const frameRef = useRef(null);
   const imgRef = useRef(null);
+  const fillRef = useRef(null);
   const [imageRatio, setImageRatio] = useState(null);
   const [frameRatio, setFrameRatio] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -79,7 +93,18 @@ export default function FramedImage({
 
   const loaded = imageRatio !== null;
   const fits = loaded && frameRatio !== null && cropFraction(imageRatio, frameRatio) <= tolerance;
-  const framed = loaded && !fits;
+  const framed = loaded && frameRatio !== null && !fits;
+
+  // Feather the photo's edges on the gap sides only, so it melts into the
+  // extended fill instead of ending on a visible seam.
+  const featherMask = framed ? edgeFeatherMask(imageRatio, frameRatio) : undefined;
+
+  // Extend the image's edges into the gap whenever the shapes differ.
+  useEffect(() => {
+    if (!framed) return;
+    const img = imgRef.current;
+    paintEdgeFill(fillRef.current, img, img?.naturalWidth, img?.naturalHeight, frameRatio);
+  }, [framed, frameRatio, imageRatio, src]);
 
   return (
     <div
@@ -90,12 +115,10 @@ export default function FramedImage({
       {src && !failed && (
         <>
           {framed && (
-            <img
-              src={src}
-              alt=""
+            <canvas
+              ref={fillRef}
               aria-hidden="true"
-              draggable={false}
-              className="absolute inset-0 h-full w-full scale-125 object-cover blur-2xl saturate-[1.1]"
+              className="absolute inset-0 h-full w-full scale-[1.06] blur-[10px]"
             />
           )}
           <img
@@ -113,10 +136,11 @@ export default function FramedImage({
             }}
             className={`relative h-full w-full transition-opacity duration-500 ease-out ${
               framed ? "object-contain" : "object-cover"
-            } ${framed && depth ? "drop-shadow-[0_10px_24px_rgba(0,0,0,0.12)]" : ""} ${
-              loaded ? "opacity-100" : "opacity-0"
-            } ${imgClassName}`}
-            style={position ? { objectPosition: position } : undefined}
+            } ${loaded ? "opacity-100" : "opacity-0"} ${imgClassName}`}
+            style={{
+              ...(position ? { objectPosition: position } : null),
+              ...(featherMask ? { maskImage: featherMask, WebkitMaskImage: featherMask } : null),
+            }}
           />
         </>
       )}

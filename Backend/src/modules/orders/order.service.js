@@ -1,6 +1,6 @@
 import pool from "../../config/db.js";
 import crypto from "crypto";
-import { sendOrderConfirmationEmail } from "../../utils/email.js";
+import { sendOrderConfirmationEmail, sendNewOrderAlertEmail } from "../../utils/email.js";
 import { CartService } from "../cart/cart.service.js";
 import { withTransaction } from "../../utils/transaction.js";
 import { computeFinalPrice } from "../../utils/discount.js";
@@ -52,6 +52,38 @@ async function releaseOrder(connection, order) {
     "UPDATE payments SET status = CASE WHEN status IN ('paid', 'submitted') THEN 'refunded' ELSE 'failed' END WHERE order_id = ? AND status <> 'refunded'",
     [order.id]
   );
+}
+
+// ─── Store owner's new-order email ───────────────────────────────────────────
+// Controlled from admin → Settings → Notifications: "New order emails" turns
+// it on/off, and "Send order emails to" picks the inbox. With no address
+// set, it falls back to the store's support email (Settings → Store
+// details). Runs after the order is committed and never affects checkout.
+const VALID_EMAIL = /^\S+@\S+\.\S+$/;
+
+async function getOrderAlertRecipient() {
+  const [rows] = await pool.query(
+    "SELECT setting_key, setting_value FROM store_settings WHERE setting_key IN ('notifications', 'store')"
+  );
+  const settings = Object.fromEntries(
+    rows.map((row) => [row.setting_key, typeof row.setting_value === "string" ? JSON.parse(row.setting_value) : row.setting_value || {}])
+  );
+  if (settings.notifications?.orderEmails === false) return null;
+  const recipient = String(settings.notifications?.orderEmailRecipient || settings.store?.supportEmail || "").trim();
+  return VALID_EMAIL.test(recipient) ? recipient : null;
+}
+
+async function notifyStoreOfOrder(order) {
+  try {
+    const recipient = await getOrderAlertRecipient();
+    if (!recipient) {
+      console.warn(`New-order alert for #${order.orderId} not sent: no recipient set in Settings → Notifications (or Store details).`);
+      return;
+    }
+    await sendNewOrderAlertEmail(recipient, order);
+  } catch (error) {
+    console.error("New-order alert failed:", error.message);
+  }
 }
 
 // Keys only need to outlive client retries; clear day-old ones in small
@@ -277,6 +309,14 @@ export class OrderService {
 
     sendOrderConfirmationEmail(result.email, {
       orderId: result.orderId,
+      items: result.items,
+      summary: result.summary,
+      address: shipping_address,
+      paymentMethod: payment_method,
+    });
+    void notifyStoreOfOrder({
+      orderId: result.orderId,
+      customerEmail: result.email,
       items: result.items,
       summary: result.summary,
       address: shipping_address,

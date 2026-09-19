@@ -86,7 +86,7 @@ const Contact = () => {
               <FramedImage
                 src={resolveImg(info.image)}
                 alt={info.imageAlt || "Get in touch with ZeeScents"}
-                tolerance={0.08}
+
                 className="absolute inset-0"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-black/5" />

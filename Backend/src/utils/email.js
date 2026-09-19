@@ -73,6 +73,36 @@ const formatAddress = (address) => {
   return [fullName, street, [city, postalCode].filter(Boolean).join(" "), country].filter(Boolean).map(escapeHtml).join("<br/>");
 };
 
+const paymentLabelFor = (method) =>
+  method === "jazzcash" ? "JazzCash" : method === "easypaisa" ? "Easypaisa" : "Cash on Delivery";
+
+// Items + price breakdown + shipping address — shared by the customer's
+// confirmation and the store's new-order alert so both always match.
+const orderDetailsHtml = ({ items = [], summary = {}, address = null }) => {
+  const itemsHtml = items.length
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px;">${items.map(orderItemRow).join("")}</table>`
+    : "";
+
+  const summaryHtml = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 28px;">
+      ${summary.subtotal != null ? summaryRow("Subtotal", money(summary.subtotal)) : ""}
+      ${summary.discount ? summaryRow("Discount" + (summary.promo ? ` (${summary.promo})` : ""), `-${money(summary.discount)}`, { accent: true }) : ""}
+      ${summary.shipping != null ? summaryRow("Shipping", summary.shipping ? money(summary.shipping) : "Free") : ""}
+      ${summaryRow("Total", money(summary.total), { bold: true })}
+    </table>`;
+
+  const addressHtml = address
+    ? `<div style="margin:0 0 28px;padding:18px 20px;border-radius:12px;background:#f7faf5;">
+          <p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6c7480;">Shipping to</p>
+          <p style="margin:0;font-size:14px;line-height:1.6;color:#172033;">${formatAddress(address)}</p>
+        </div>`
+    : "";
+
+  return `${itemsHtml}${summaryHtml}${addressHtml}`;
+};
+
+const orderItemsText = (items = []) =>
+  items.map((i) => `- ${i.name} x${i.quantity} - PKR ${Number(i.price * i.quantity).toLocaleString()}`).join("\n");
+
 export const verifyEmailConfiguration = async () => getTransporter().verify();
 
 export const sendOrderConfirmationEmail = async (email, order, legacyTotal) => {
@@ -91,32 +121,12 @@ export const sendOrderConfirmationEmail = async (email, order, legacyTotal) => {
     const orderIdSafe = escapeHtml(orderId);
     const amount = Number(total || 0).toLocaleString();
 
-    const itemsHtml = items.length
-      ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px;">${items.map(orderItemRow).join("")}</table>`
-      : "";
-
-    const summaryHtml = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 28px;">
-      ${summary.subtotal != null ? summaryRow("Subtotal", money(summary.subtotal)) : ""}
-      ${summary.discount ? summaryRow("Discount" + (summary.promo ? ` (${summary.promo})` : ""), `-${money(summary.discount)}`, { accent: true }) : ""}
-      ${summary.shipping != null ? summaryRow("Shipping", summary.shipping ? money(summary.shipping) : "Free") : ""}
-      ${summaryRow("Total", money(total), { bold: true })}
-    </table>`;
-
-    const addressHtml = address
-      ? `<div style="margin:0 0 28px;padding:18px 20px;border-radius:12px;background:#f7faf5;">
-          <p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6c7480;">Shipping to</p>
-          <p style="margin:0;font-size:14px;line-height:1.6;color:#172033;">${formatAddress(address)}</p>
-        </div>`
-      : "";
-
-    const paymentLabel = paymentMethod === "jazzcash" ? "JazzCash" : paymentMethod === "easypaisa" ? "Easypaisa" : "Cash on Delivery";
+    const paymentLabel = paymentLabelFor(paymentMethod);
 
     const bodyHtml = `
       <p style="margin:0 0 6px;">Thank you for your order!</p>
       <p style="margin:0 0 28px;">Your order <strong>#${orderIdSafe}</strong> for <strong>${money(total)}</strong> has been confirmed. We&rsquo;ll keep you updated as it moves through delivery.</p>
-      ${itemsHtml}
-      ${summaryHtml}
-      ${addressHtml}
+      ${orderDetailsHtml({ items, summary: { ...summary, total }, address })}
       <p style="margin:0;font-size:13px;color:#6c7480;">Payment method: <strong style="color:#172033;">${escapeHtml(paymentLabel)}</strong></p>
     `;
 
@@ -124,10 +134,52 @@ export const sendOrderConfirmationEmail = async (email, order, legacyTotal) => {
       to: email,
       subject: `Order Confirmation #${orderId} - ZeeScents`,
       text: `Thank you for your order! Your order #${orderId} for PKR ${amount} has been confirmed.` +
-        (items.length ? `\n\nItems:\n${items.map((i) => `- ${i.name} x${i.quantity} - PKR ${Number(i.price * i.quantity).toLocaleString()}`).join("\n")}` : ""),
+        (items.length ? `\n\nItems:\n${orderItemsText(items)}` : ""),
       html: renderEmail({ title: "Order Confirmed", previewText: `Your ZeeScents order #${orderId} is confirmed.`, bodyHtml }),
     });
   } catch (error) { console.error("Order email error:", error.message); return null; }
+};
+
+// New-order alert for the store owner. Sent to the address set in admin →
+// Settings → Notifications (see OrderService). Reply-To is the customer, so
+// the owner can answer them straight from their inbox.
+export const sendNewOrderAlertEmail = async (recipient, {
+  orderId,
+  customerEmail,
+  items = [],
+  summary = {},
+  address = null,
+  paymentMethod = "cod",
+} = {}) => {
+  try {
+    const paymentLabel = paymentLabelFor(paymentMethod);
+    const itemCount = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+    const adminUrl = `${config.appUrl.replace(/\/$/, "")}/adminDashboard/orders`;
+    const needsProof = paymentMethod !== "cod";
+
+    const bodyHtml = `
+      <p style="margin:0 0 6px;">You have a new order.</p>
+      <p style="margin:0 0 24px;">Order <strong>#${escapeHtml(orderId)}</strong> &middot; <strong>${money(summary.total)}</strong> &middot; ${itemCount} item${itemCount === 1 ? "" : "s"}</p>
+      <div style="margin:0 0 28px;padding:18px 20px;border-radius:12px;background:#f7faf5;font-size:14px;line-height:1.7;color:#172033;">
+        <strong>Customer:</strong> <a href="mailto:${escapeHtml(customerEmail)}" style="color:#2e7d32;text-decoration:none;">${escapeHtml(customerEmail)}</a><br/>
+        ${address?.phone ? `<strong>Phone:</strong> <a href="tel:${escapeHtml(address.phone)}" style="color:#2e7d32;text-decoration:none;">${escapeHtml(address.phone)}</a><br/>` : ""}
+        <strong>Payment:</strong> ${escapeHtml(paymentLabel)}${needsProof ? " &mdash; waiting for the customer's transfer screenshot" : ""}
+      </div>
+      ${orderDetailsHtml({ items, summary, address })}
+      ${button(adminUrl, "Open orders in admin")}
+    `;
+
+    return await sendMail({
+      to: recipient,
+      replyTo: customerEmail,
+      subject: `🛍 New order #${orderId} — ${money(summary.total)} · ${paymentLabel}`,
+      text: `New order #${orderId} for ${money(summary.total)} (${paymentLabel}).\nCustomer: ${customerEmail}` +
+        (address?.phone ? `\nPhone: ${address.phone}` : "") +
+        (items.length ? `\n\nItems:\n${orderItemsText(items)}` : "") +
+        `\n\nManage it: ${adminUrl}`,
+      html: renderEmail({ title: "New Order", previewText: `Order #${orderId} · ${money(summary.total)} · ${customerEmail}`, bodyHtml }),
+    });
+  } catch (error) { console.error("New-order alert email error:", error.message); return null; }
 };
 
 export const sendPasswordResetEmail = async (email, resetUrl) => {

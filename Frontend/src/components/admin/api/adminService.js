@@ -132,7 +132,7 @@ export async function moderateReview(id, status) { await apiClient.patch(`/revie
 export async function getPayments() { return data(apiClient.get("/payments/admin/all")); }
 export async function verifyPayment(id, approve) { return data(apiClient.patch(`/payments/admin/${id}/verify`, { approve })); }
 
-const defaultSettings = { store: { name: "ZeeScents", supportEmail: "", phone: "", address: "" }, shipping: { flatRate: 200, freeThreshold: 0, codEnabled: true }, tax: { taxPercent: 0, taxInclusive: true }, notifications: { orderEmails: true, lowStockAlerts: true, marketingEmails: false }, payment: { jazzcash: { number: "", name: "" }, easypaisa: { number: "", name: "" } } };
+const defaultSettings = { store: { name: "ZeeScents", supportEmail: "", phone: "", address: "" }, shipping: { flatRate: 200, freeThreshold: 0, codEnabled: true }, tax: { taxPercent: 0, taxInclusive: true }, notifications: { orderEmails: true, orderEmailRecipient: "", lowStockAlerts: true, marketingEmails: false }, payment: { jazzcash: { number: "", name: "" }, easypaisa: { number: "", name: "" } } };
 // One level deeper than a plain spread — a section (or a nested key within
 // it, like payment.jazzcash) saved in an earlier/partial shape shouldn't
 // wipe out the rest of that section's defaults and crash the form.
