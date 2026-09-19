@@ -39,7 +39,7 @@ export class AuthService {
       [normalizedEmail, normalizedFirstName, normalizedLastName, passwordHash, codeHash, expiresAt]
     );
 
-    const delivery = await sendSignupVerificationEmail(normalizedEmail, code);
+    const delivery = await sendSignupVerificationEmail(normalizedEmail, code, normalizedFirstName);
     if (!delivery) throw Object.assign(new Error("We couldn't send the verification email. Please try again shortly."), { status: 503 });
     return { message: "We sent a 6-digit verification code to your email. It expires in 10 minutes." };
   }

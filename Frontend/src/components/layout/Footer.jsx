@@ -15,6 +15,7 @@ import { useSelector } from "react-redux";
 import { subscribeNewsletterRequest } from "../../api/newsletterApi";
 import { getCmsSection } from "../../utils/cms";
 import { resolveImg } from "../../utils/resolveImg";
+import logo from "../../assets/Logo.png";
 
 const shopLinks = [
   { name: "Shop All", path: "/shops" },
@@ -113,6 +114,7 @@ const Footer = () => {
     ? socialsContent.socials.slice(0, 4)
     : DEFAULT_SOCIALS;
   const brandName = storeInfo?.name || "ZeeScents";
+  const brandLogo = brand.logo_image ? resolveImg(brand.logo_image) : logo;
   const editableTrustPoints = Array.isArray(trustBar.trustPoints) && trustBar.trustPoints.length
     ? trustBar.trustPoints.map((point, index) => ({
       ...point,
@@ -124,6 +126,7 @@ const Footer = () => {
     e.preventDefault();
     if (!email.trim()) return;
     setStatus("loading");
+    setMessage("");
     try {
       const response = await subscribeNewsletterRequest(email.trim());
       setStatus("success");
@@ -131,7 +134,11 @@ const Footer = () => {
       setEmail("");
     } catch (err) {
       setStatus("error");
-      setMessage(err.response?.data?.message || "Something went wrong. Please try again.");
+      setMessage(
+        err.code === "ECONNABORTED"
+          ? "The server took too long to respond. Please try again shortly."
+          : err.response?.data?.message || "We couldn't subscribe you right now. Please try again."
+      );
     }
   };
 
@@ -155,17 +162,13 @@ const Footer = () => {
             {/* Brand + newsletter */}
             <div className="flex flex-col gap-7 lg:col-span-5">
               <div className="flex flex-col gap-3">
-                {brand.logo_image ? (
+                <div className="relative h-14 w-[148px] overflow-hidden sm:h-16 sm:w-[170px]">
                   <img
-                    src={resolveImg(brand.logo_image)}
+                    src={brandLogo}
                     alt={brandName}
-                    className="h-9 w-auto object-contain"
+                    className="absolute left-1/2 top-1/2 w-[156px] max-w-none -translate-x-1/2 -translate-y-[52%] sm:w-[180px]"
                   />
-                ) : (
-                  <h2 className="font-display text-2xl font-semibold tracking-wide sm:text-3xl">
-                    {brandName.toUpperCase()}
-                  </h2>
-                )}
+                </div>
                 <p className="max-w-sm text-sm leading-relaxed text-white/50">
                   {brand.tagline ||
                     "Minimal luxury for those who dress with intention. Curated drops, timeless pieces."}
@@ -202,7 +205,15 @@ const Footer = () => {
                   </button>
                 </form>
                 {message && (
-                  <p className={`text-xs ${status === "error" ? "text-red-400" : "text-white/50"}`}>
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    className={`rounded-lg border px-3 py-2 text-xs font-medium ${
+                      status === "error"
+                        ? "border-red-400/40 bg-red-500/15 text-red-200"
+                        : "border-emerald-400/35 bg-emerald-500/15 text-emerald-200"
+                    }`}
+                  >
                     {message}
                   </p>
                 )}

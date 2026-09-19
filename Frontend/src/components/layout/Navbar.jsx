@@ -14,6 +14,7 @@ import AuthModal from "../auth/AuthModal";
 import CartSidebar from "../cart/CartSidebar";
 import SearchModal from "../searchModal";
 import { BsFacebook, BsInstagram, BsTwitter } from "react-icons/bs";
+import logo from "../../assets/Logo.png";
 
 const NAV_LINKS = [
   { name: "HOME", path: "/" },
@@ -101,13 +102,14 @@ const navbarSolid = isWhiteNavbar || isScrolled || isMobileMenuOpen;
         <div className="page-inner flex items-center justify-between">
           <Link
             to="/"
-            className={`cursor-pointer font-display text-[22px] font-semibold tracking-wide transition-all duration-200 md:text-[24px] ${
-              navbarSolid
-                ? "text-black hover:text-black/60"
-                : "text-white hover:text-white/70"
-            }`}
+            aria-label="ZeeScents home"
+            className="relative h-11 w-[116px] shrink-0 overflow-hidden"
           >
-            ZEESCENTS
+            <img
+              src={logo}
+              alt="ZeeScents"
+              className={`absolute left-1/2 top-1/2 w-[122px] max-w-none -translate-x-1/2 -translate-y-[52%] transition ${navbarSolid ? "invert" : ""}`}
+            />
           </Link>
 
           <div className="hidden items-center lg:flex">
@@ -194,9 +196,14 @@ const navbarSolid = isWhiteNavbar || isScrolled || isMobileMenuOpen;
             <Link
               to="/"
               onClick={closeMobileMenu}
-              className="font-display text-[20px] font-semibold tracking-wide text-black"
+              aria-label="ZeeScents home"
+              className="relative h-10 w-[108px] shrink-0 overflow-hidden"
             >
-              ZEESCENTS
+              <img
+                src={logo}
+                alt="ZeeScents"
+                className="absolute left-1/2 top-1/2 w-[114px] max-w-none -translate-x-1/2 -translate-y-[52%] invert"
+              />
             </Link>
 
             <button
