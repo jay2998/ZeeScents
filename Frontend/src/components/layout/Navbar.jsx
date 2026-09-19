@@ -13,15 +13,13 @@ import {
 import AuthModal from "../auth/AuthModal";
 import CartSidebar from "../cart/CartSidebar";
 import SearchModal from "../searchModal";
-<<<<<<< HEAD
-import { BsFacebook, BsInstagram, BsTwitter } from "react-icons/bs";
-import logo from "../../assets/Logo.png";
-=======
 import { BsFacebook, BsInstagram, BsTiktok, BsTwitter, BsYoutube } from "react-icons/bs";
 import { getCmsSection } from "../../utils/cms";
 import { formatPrice } from "../../utils/price";
 import { useShipping } from "../../utils/shipping";
->>>>>>> a9d9375336bc13fc4e67ccacd5712e6c7aec6e90
+// Case matters: the file is Logo.png. Windows forgives "logo.png"; the Linux
+// server (and its build) does not.
+import logo from "../../assets/Logo.png";
 
 const NAV_LINKS = [
   { name: "HOME", path: "/" },
