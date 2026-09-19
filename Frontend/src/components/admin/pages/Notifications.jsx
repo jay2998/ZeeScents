@@ -1,19 +1,19 @@
 import { useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, PackageX, Clock, CreditCard, BellOff, Bell, ChevronRight, Package } from "lucide-react";
+import { AlertTriangle, PackageX, Clock, CreditCard, BellOff, Bell, ChevronRight, Package, Undo2 } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatCard } from "../components/ui/StatCard";
 import { EmptyState } from "../components/ui/EmptyState";
 import { OrderDetailsDrawer, getOrderContact } from "../components/OrderDetailsDrawer";
 import { useAdminResource } from "../hooks/useAdminResource";
-import { getProducts, getOrders, getPayments } from "../api/adminService";
+import { getProducts, getOrders, getPayments, getReturns } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
 
 // Notifications aren't a standalone backend resource yet — this page composes
 // them from data the admin already fetches elsewhere (stock levels, order
 // status, payment status), so there's nothing new to wire up server-side.
 const loadNotifications = async () => {
-  const [products, orders, payments] = await Promise.all([getProducts(), getOrders(), getPayments()]);
+  const [products, orders, payments, returns] = await Promise.all([getProducts(), getOrders(), getPayments(), getReturns().catch(() => [])]);
 
   const notifications = [];
 
@@ -63,6 +63,21 @@ const loadNotifications = async () => {
         description: `${p.email || "Customer"} sent ${formatPrice(p.amount)} via ${p.method}.`,
         to: "payments",
         sortKey: 2,
+      });
+    });
+
+  returns
+    .filter((r) => r.status === "requested" || r.status === "shipped_back")
+    .forEach((r) => {
+      notifications.push({
+        id: `return-${r.id}`,
+        kind: "order",
+        icon: Undo2,
+        tone: r.is_fault ? "warning" : "info",
+        title: r.status === "requested" ? `Return ${r.rma} needs review` : `Return ${r.rma} is on its way back`,
+        description: `${r.email} · order #${r.order_id} · ${r.item_count} item${r.item_count === 1 ? "" : "s"}${r.is_fault ? " · reported damaged/wrong" : ""}.`,
+        to: "returns",
+        sortKey: r.status === "requested" ? 1 : 2,
       });
     });
 

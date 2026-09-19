@@ -4,21 +4,29 @@ import { sendSuccess } from "../../utils/response.js";
 export class PaymentController {
   static async getAccounts(req, res, next) {
     try {
-      const data = await PaymentService.getAccounts();
+      const data = PaymentService.getAccounts();
       return sendSuccess(res, data);
     } catch (err) { next(err); }
   }
 
-  static async submitProof(req, res, next) {
+  static async payJazzCash(req, res) {
     try {
-      const receiptPath = req.file ? `/uploads/${req.file.filename}` : null;
-      const result = await PaymentService.submitProof(req.params.orderId, req.body.payment_token, {
-        transactionId: req.body.transaction_id,
-        receiptPath,
+      const result = await PaymentService.payWithJazzCash(req.params.orderId, req.body.payment_token, {
+        mobile: req.body.mobile,
+        cnic: req.body.cnic,
       });
       return sendSuccess(res, result);
     } catch (err) {
-      res.status(err.status || 500).json({ success: false, message: err.message });
+      res.status(err.status || 500).json({ success: false, message: err.status ? err.message : "Payment could not be started" });
+    }
+  }
+
+  static async jazzCashStatus(req, res) {
+    try {
+      const result = await PaymentService.jazzCashStatus(req.params.orderId, req.query.token);
+      return sendSuccess(res, result);
+    } catch (err) {
+      res.status(err.status || 500).json({ success: false, message: err.status ? err.message : "Could not check payment status" });
     }
   }
 

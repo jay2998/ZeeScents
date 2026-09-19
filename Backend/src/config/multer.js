@@ -101,3 +101,12 @@ export const productMediaUpload = multer({
   { name: "images", maxCount: 5 },
   { name: "video", maxCount: 1 },
 ]);
+// ─── Return photos: up to 4 images showing damage / the wrong item ─────────
+export const returnPhotosUpload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024, files: 4 },
+  fileFilter: (req, file, cb) => {
+    if (MIME_EXTENSIONS[file.mimetype] && file.mimetype.startsWith("image/")) return cb(null, true);
+    cb(Object.assign(new Error("Photos must be JPG, PNG, WEBP or GIF images."), { status: 400 }), false);
+  },
+}).array("photos", 4);

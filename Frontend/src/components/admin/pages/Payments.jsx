@@ -10,7 +10,7 @@ import { getPayments, verifyPayment } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
 import { resolveImg } from "../../../utils/resolveImg";
 
-const METHOD_LABEL = { cod: "Cash on delivery", jazzcash: "JazzCash", easypaisa: "Easypaisa" };
+const METHOD_LABEL = { cod: "Cash on delivery", jazzcash: "JazzCash" };
 
 export const Payments = () => {
   const { data: payments, loading, error, reload, setData } = useAdminResource(getPayments, []);
@@ -45,7 +45,7 @@ export const Payments = () => {
 
   return (
     <div>
-      <PageHeader title="Payments" description="Every transaction across cash on delivery, JazzCash and Easypaisa." />
+      <PageHeader title="Payments" description="Every transaction across cash on delivery and JazzCash." />
 
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Collected" value={loading ? "—" : formatPrice(summary.paid)} icon={Wallet} tone="gold" />
@@ -116,7 +116,7 @@ export const Payments = () => {
       </section>
 
       <p className="mt-5 rounded-2xl bg-zs-beige/40 px-4 py-3 text-xs leading-relaxed text-zs-charcoal/55">
-        Methods shown: {Object.values(METHOD_LABEL).join(" · ")}. JazzCash/Easypaisa orders show as "Submitted" once the customer sends the transfer and enters a transaction ID — confirm here once you've checked it landed in your account.
+        Methods shown: {Object.values(METHOD_LABEL).join(" · ")}. JazzCash payments are confirmed by JazzCash and show as "Paid" automatically. Older manual transfers marked "Submitted" can still be approved or rejected here.
       </p>
     </div>
   );

@@ -74,7 +74,7 @@ const formatAddress = (address) => {
 };
 
 const paymentLabelFor = (method) =>
-  method === "jazzcash" ? "JazzCash" : method === "easypaisa" ? "Easypaisa" : "Cash on Delivery";
+  method === "jazzcash" ? "JazzCash" : "Cash on Delivery";
 
 // Items + price breakdown + shipping address — shared by the customer's
 // confirmation and the store's new-order alert so both always match.
@@ -242,4 +242,26 @@ export const sendNewsletterEmail = async (recipients, { subject, html }) => {
     if (failed) console.error(`Newsletter delivery failed for ${failed} recipient(s).`);
     return { sent: recipients.length - failed, failed };
   } catch (error) { console.error("Newsletter email error:", error.message); return { sent: 0, failed: recipients.length }; }
+};
+
+// Generic status notice: plain-text paragraphs, an optional key/value box and
+// one call-to-action. Everything passed in is escaped here.
+export const sendNoticeEmail = async (to, { subject, title, preview, paragraphs = [], details = [], cta = null, replyTo }) => {
+  try {
+    const detailsHtml = details.length
+      ? `<div style="margin:0 0 28px;padding:18px 20px;border-radius:12px;background:#f7faf5;font-size:14px;line-height:1.7;color:#172033;">${details
+          .map(([label, value]) => `<strong>${escapeHtml(label)}:</strong> ${escapeHtml(value).replace(/\n/g, "<br/>")}`)
+          .join("<br/>")}</div>`
+      : "";
+    const bodyHtml =
+      paragraphs.map((p) => `<p style="margin:0 0 20px;">${escapeHtml(p).replace(/\n/g, "<br/>")}</p>`).join("") +
+      detailsHtml +
+      (cta ? button(cta.href, cta.label) : "");
+    const text = [
+      ...paragraphs,
+      ...details.map(([label, value]) => `${label}: ${value}`),
+      cta ? `${cta.label}: ${cta.href}` : "",
+    ].filter(Boolean).join("\n\n");
+    return await sendMail({ to, replyTo, subject, text, html: renderEmail({ title, previewText: preview || subject, bodyHtml }) });
+  } catch (error) { console.error(`Notice email error (${subject}):`, error.message); return null; }
 };

@@ -29,4 +29,4 @@ ALTER TABLE products ADD CONSTRAINT chk_products_stock_nonnegative CHECK (stock_
 --    allowed to repeat.) Add the unique index first so the user_id foreign
 --    key always has an index to use, then drop the old non-unique one.
 ALTER TABLE carts ADD UNIQUE KEY uniq_carts_user (user_id);
-ALTER TABLE carts DROP INDEX user_id;
+ALTER TABLE carts DROP INDEX IF EXISTS user_id;

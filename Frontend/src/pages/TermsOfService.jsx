@@ -15,7 +15,7 @@ const SECTIONS = [
   },
   {
     heading: "Returns and refunds",
-    body: "Items may be returned within 30 days of delivery provided they are unworn, unused, and in their original packaging. Refunds are issued to the original payment method once the return is received and inspected. See our Shipping & Returns page for full details.",
+    body: "Unopened items in their original, sealed packaging may be returned or exchanged within 30 days of delivery. Items that arrive damaged, leaking or incorrect are covered regardless of condition. Returns must be requested through our Returns page and approved before being sent back. Refunds are issued to the original payment method (or, for cash on delivery orders, to an account you provide) once the return is received and inspected, or as store credit if you choose. Items marked as final sale cannot be returned. See our Shipping & Returns page for full details.",
   },
   {
     heading: "Account responsibilities",

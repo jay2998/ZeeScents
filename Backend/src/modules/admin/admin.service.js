@@ -1,6 +1,6 @@
 import pool from "../../config/db.js";
 
-const SETTINGS_SECTIONS = ["store", "shipping", "tax", "notifications", "payment"];
+const SETTINGS_SECTIONS = ["store", "shipping", "tax", "notifications", "returns"];
 
 export class AdminService {
   static async overview() {

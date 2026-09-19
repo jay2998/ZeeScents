@@ -15,13 +15,14 @@ import userRoutes from "./modules/users/user.routes.js";
 import customerRoutes from "./modules/users/customer.routes.js";
 import orderRoutes from "./modules/orders/order.routes.js";
 import paymentRoutes from "./modules/payments/payment.routes.js";
-import deliveryRoutes from "./modules/delivery/delivery.routes.js";
+import fulfillmentRoutes from "./modules/fulfillment/fulfillment.routes.js";
 import reviewRoutes from "./modules/reviews/review.routes.js";
 import promoRoutes from "./modules/promotions/promotion.routes.js";
 import adminRoutes from "./modules/admin/admin.routes.js";
 import cmsRoutes from "./modules/cms/cms.routes.js";
 import contactRoutes from "./modules/contact/contact.routes.js";
 import newsletterRoutes from "./modules/newsletter/newsletter.routes.js";
+import returnRoutes from "./modules/returns/returns.routes.js";
 
 const app = express();
 
@@ -49,13 +50,14 @@ app.use("/api/cart", cartRoutes);
 app.use("/api/wishlist", wishlistRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/payments", paymentRoutes);
-app.use("/api/delivery", deliveryRoutes);
+app.use("/api/fulfillment", fulfillmentRoutes);
 app.use("/api/customers", customerRoutes);
 app.use("/api/reviews", reviewRoutes);
 app.use("/api/promotions", promoRoutes);
 app.use("/api/cms", cmsRoutes);
 app.use("/api/contact", contactRoutes);
 app.use("/api/newsletter", newsletterRoutes);
+app.use("/api/returns", returnRoutes);
 
 // Catch-all 404 for unknown API routes
 app.use("/api", notFoundHandler);

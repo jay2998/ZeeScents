@@ -12,6 +12,7 @@ const mapProduct = (product) => ({
   discount_value: product.discount_value != null ? String(product.discount_value) : "",
   final_price: product.final_price != null ? Number(product.final_price) : Number(product.price),
   has_discount: !!product.has_discount,
+  is_returnable: product.is_returnable === undefined ? true : Boolean(Number(product.is_returnable)),
   discount_percent: Number(product.discount_percent || 0),
 });
 const mapPromotion = (promo) => ({ ...promo, type: promo.discount_type, value: Number(promo.discount_value), usage: Number(promo.used_count), status: promo.is_active ? "active" : "inactive", expires_at: promo.expires_at ? String(promo.expires_at).slice(0, 10) : "—" });
@@ -60,6 +61,7 @@ export async function saveProduct(product, { onProgress } = {}) {
   payload.append("discount_type", product.discount_type || "");
   payload.append("discount_value", product.discount_type && product.discount_value !== "" && product.discount_value != null ? Number(product.discount_value) : "");
   payload.append("stock_quantity", Number(product.stock));
+  payload.append("is_returnable", product.is_returnable === false ? "false" : "true");
   payload.append("status", product.status === "draft" ? "draft" : product.status === "archived" ? "archived" : "active");
   if (category?.id) payload.append("category_id", category.id);
 
@@ -112,6 +114,11 @@ export async function getOrders() {
 }
 export async function getOrderItems(orderId) { return data(apiClient.get(`/orders/admin/${orderId}/items`)); }
 export async function updateOrderStatus(orderId, status) { await apiClient.patch(`/orders/${orderId}/status`, { status }); }
+export async function getFulfillment(orderId) { return data(apiClient.get(`/fulfillment/${orderId}`)); }
+export async function fulfillOrder(orderId, body) { return data(apiClient.post(`/fulfillment/${orderId}/fulfill`, body)); }
+export async function updateTracking(orderId, body) { return data(apiClient.patch(`/fulfillment/${orderId}/tracking`, body)); }
+export async function markOrderDelivered(orderId) { return data(apiClient.patch(`/fulfillment/${orderId}/delivered`)); }
+export async function markReturnedToSender(orderId, note) { return data(apiClient.patch(`/fulfillment/${orderId}/returned-to-sender`, { note })); }
 
 export async function getCustomers() {
   const customers = await data(apiClient.get("/customers", { params: { limit: 100 } }));
@@ -129,10 +136,21 @@ export async function deletePromotion(id) { await apiClient.delete(`/promotions/
 
 export async function getReviews() { return data(apiClient.get("/reviews/admin/all")); }
 export async function moderateReview(id, status) { await apiClient.patch(`/reviews/${id}/status`, { status }); }
+export async function getReturns() { return data(apiClient.get("/returns/admin/all")); }
+export async function getReturn(id) { return data(apiClient.get(`/returns/admin/${id}`)); }
+export async function getOrderReturns(orderId) { return data(apiClient.get(`/returns/admin/order/${orderId}`)); }
+export async function returnAction(id, action, body = {}) {
+  const routes = {
+    approve: ["patch", "approve"], reject: ["patch", "reject"], received: ["patch", "received"], inspect: ["patch", "inspect"],
+    message: ["post", "message"], note: ["patch", "note"], complete: ["post", "complete"],
+  };
+  const [method, path] = routes[action];
+  return data(apiClient[method](`/returns/admin/${id}/${path}`, body));
+}
 export async function getPayments() { return data(apiClient.get("/payments/admin/all")); }
 export async function verifyPayment(id, approve) { return data(apiClient.patch(`/payments/admin/${id}/verify`, { approve })); }
 
-const defaultSettings = { store: { name: "ZeeScents", supportEmail: "", phone: "", address: "" }, shipping: { flatRate: 200, freeThreshold: 0, codEnabled: true }, tax: { taxPercent: 0, taxInclusive: true }, notifications: { orderEmails: true, orderEmailRecipient: "", lowStockAlerts: true, marketingEmails: false }, payment: { jazzcash: { number: "", name: "" }, easypaisa: { number: "", name: "" } } };
+const defaultSettings = { store: { name: "ZeeScents", supportEmail: "", phone: "", address: "" }, shipping: { flatRate: 200, freeThreshold: 0, codEnabled: true }, tax: { taxPercent: 0, taxInclusive: true }, notifications: { orderEmails: true, orderEmailRecipient: "", lowStockAlerts: true, marketingEmails: false }, returns: { windowDays: 30, shipByDays: 14, returnAddress: "", instructions: "", storeCreditBonusPercent: 0 } };
 // One level deeper than a plain spread — a section (or a nested key within
 // it, like payment.jazzcash) saved in an earlier/partial shape shouldn't
 // wipe out the rest of that section's defaults and crash the form.

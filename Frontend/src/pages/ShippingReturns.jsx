@@ -1,13 +1,14 @@
+import { Link } from "react-router-dom";
 import { Truck, RotateCcw, Clock, Globe } from "lucide-react";
 import PageHeader from "../components/layout/PageHeader";
 import { useSelector } from "react-redux";
 import { formatPrice } from "../utils/price";
 
 const RETURN_STEPS = [
-  { title: "Request a return", desc: "Contact us with your order number within 30 days of delivery." },
-  { title: "Pack your item", desc: "Keep the fragrance unused and in its original, sealed packaging." },
-  { title: "Ship it back", desc: "We'll confirm the return and share how to send it back." },
-  { title: "Get refunded", desc: "Refunds are issued to your original payment method within 5–7 business days of receipt." },
+  { title: "Start online", desc: "Open the returns page with your order number and email, pick the items and tell us why — add photos if something arrived damaged or wrong." },
+  { title: "Get approved", desc: "We review requests within 1–2 business days and email you the return address and packing instructions." },
+  { title: "Ship it back", desc: "Send the parcel within 14 days of approval and add the courier and tracking number on your return page." },
+  { title: "Refund, credit or exchange", desc: "Once it passes inspection we refund your original payment method (or the account you gave us for cash on delivery), issue store credit, or ship your exchange." },
 ];
 
 const ShippingReturns = () => {
@@ -76,10 +77,15 @@ const ShippingReturns = () => {
           </div>
 
           <p className="mb-6 max-w-2xl text-sm leading-relaxed text-black/60">
-            We want you to love what you ordered. If something isn't right, you have 30 days from the date
-            of delivery to return it for a full refund, provided the fragrance is unused and in its original,
-            sealed packaging.
+            We want you to love what you ordered. Unopened fragrances in their original, sealed packaging can be
+            returned or exchanged for any reason within 30 days of delivery. If an item arrives damaged, leaking or
+            isn't what you ordered, it's always covered — opened or not — and we'll refund your original shipping
+            when the whole order comes back. Exchanges are for any in-stock fragrance of the same price or less.
           </p>
+
+          <Link to="/returns" className="mb-8 inline-flex rounded-full bg-black px-6 py-3 text-sm font-medium text-white">
+            Start a return or exchange
+          </Link>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             {RETURN_STEPS.map((step, i) => (

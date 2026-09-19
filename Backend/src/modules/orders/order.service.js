@@ -4,6 +4,10 @@ import { sendOrderConfirmationEmail, sendNewOrderAlertEmail } from "../../utils/
 import { CartService } from "../cart/cart.service.js";
 import { withTransaction } from "../../utils/transaction.js";
 import { computeFinalPrice } from "../../utils/discount.js";
+import { jazzCashEnabled } from "../payments/jazzcash.js";
+import { getOrderAlertRecipient } from "../../utils/storeSettings.js";
+import { addOrderEvent } from "../../utils/orderEvents.js";
+import { assertPaidIfOnline } from "../fulfillment/fulfillment.service.js";
 
 const sha256 = (value) => crypto.createHash("sha256").update(String(value)).digest("hex");
 
@@ -17,10 +21,13 @@ const normalizePhone = (value) => {
 };
 
 // Allowed order status changes. Anything else is refused.
+// Status changes allowed through updateStatus. Shipping and delivery go
+// through the fulfillment module instead, which records the courier and
+// tracking number (see modules/fulfillment).
 const ORDER_TRANSITIONS = {
-  pending: ["processing", "shipped", "delivered", "cancelled"],
-  processing: ["shipped", "delivered", "cancelled"],
-  shipped: ["delivered"],
+  pending: ["processing", "cancelled"],
+  processing: ["cancelled"],
+  shipped: [],
   delivered: [],
   cancelled: [],
 };
@@ -59,20 +66,6 @@ async function releaseOrder(connection, order) {
 // it on/off, and "Send order emails to" picks the inbox. With no address
 // set, it falls back to the store's support email (Settings → Store
 // details). Runs after the order is committed and never affects checkout.
-const VALID_EMAIL = /^\S+@\S+\.\S+$/;
-
-async function getOrderAlertRecipient() {
-  const [rows] = await pool.query(
-    "SELECT setting_key, setting_value FROM store_settings WHERE setting_key IN ('notifications', 'store')"
-  );
-  const settings = Object.fromEntries(
-    rows.map((row) => [row.setting_key, typeof row.setting_value === "string" ? JSON.parse(row.setting_value) : row.setting_value || {}])
-  );
-  if (settings.notifications?.orderEmails === false) return null;
-  const recipient = String(settings.notifications?.orderEmailRecipient || settings.store?.supportEmail || "").trim();
-  return VALID_EMAIL.test(recipient) ? recipient : null;
-}
-
 async function notifyStoreOfOrder(order) {
   try {
     const recipient = await getOrderAlertRecipient();
@@ -114,6 +107,21 @@ const customerOrder = (order, items = []) => ({
   })),
 });
 
+// Latest shipment per order plus the customer-visible timeline.
+async function fulfillmentFor(orderIds) {
+  const [shipments] = await pool.query(
+    `SELECT order_id, courier_name AS courier, tracking_number, tracking_url, status, shipped_at, delivered_at
+     FROM shipments WHERE order_id IN (?) ORDER BY id DESC`,
+    [orderIds]
+  );
+  const [events] = await pool.query(
+    `SELECT order_id, type, message, created_at FROM order_events
+     WHERE order_id IN (?) AND visible_to_customer = TRUE ORDER BY created_at, id`,
+    [orderIds]
+  );
+  return { shipments, events };
+}
+
 export class OrderService {
   // ─── Checkout ───────────────────────────────────────────────────────────────
   //
@@ -140,7 +148,8 @@ export class OrderService {
     if (!/^\S+@\S+\.\S+$/.test(normalizedEmail)) throw Object.assign(new Error("A valid email address is required"), { status: 400 });
     if (!guestToken || guestToken.length > 100) throw Object.assign(new Error("A guest cart token is required"), { status: 400 });
     if (!shipping_address || typeof shipping_address !== "object") throw Object.assign(new Error("Shipping address is required"), { status: 400 });
-    if (!["cod", "jazzcash", "easypaisa"].includes(payment_method)) throw Object.assign(new Error("Choose JazzCash, Easypaisa, or cash on delivery"), { status: 400 });
+    if (!["cod", "jazzcash"].includes(payment_method)) throw Object.assign(new Error("Choose JazzCash or cash on delivery"), { status: 400 });
+    if (payment_method === "jazzcash" && !jazzCashEnabled()) throw Object.assign(new Error("JazzCash payments are not available right now"), { status: 400 });
 
     // The store needs a number to reach the customer about delivery. It is
     // saved in its own column (for the admin panel) and inside the address.
@@ -268,6 +277,7 @@ export class OrderService {
           [userId || null, normalizedEmail, phone, totalAmount, subtotal, taxAmount, shippingCost, discountAmount, appliedPromo, JSON.stringify(shipping_address)]
         );
         const orderId = orderRes.insertId;
+        await addOrderEvent(connection, orderId, { actor: "customer", type: "placed", message: "Order placed." });
 
         await connection.query(
           "INSERT INTO order_items (order_id, product_id, quantity, price_at_purchase) VALUES ?",
@@ -350,7 +360,11 @@ export class OrderService {
 
   // ─── Customer order list ─────────────────────────────────────────────────────
   static async listForUser(userId) {
-    const [orders] = await pool.query("SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC", [userId]);
+    const [orders] = await pool.query(
+      `SELECT o.*, (SELECT method FROM payments WHERE order_id = o.id ORDER BY id LIMIT 1) AS payment_method
+       FROM orders o WHERE o.user_id = ? ORDER BY o.created_at DESC`,
+      [userId]
+    );
     if (!orders.length) return [];
     const ids = orders.map((o) => o.id);
     const [items] = await pool.query(
@@ -358,7 +372,12 @@ export class OrderService {
        FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id IN (?)`,
       [ids]
     );
-    return orders.map((o) => customerOrder(o, items.filter((i) => i.order_id === o.id)));
+    const { shipments, events } = await fulfillmentFor(ids);
+    return orders.map((o) => ({
+      ...customerOrder(o, items.filter((i) => i.order_id === o.id)),
+      shipment: shipments.find((sh) => sh.order_id === o.id) || null,
+      events: events.filter((e) => e.order_id === o.id),
+    }));
   }
 
   // ─── Single order (customer) ─────────────────────────────────────────────────
@@ -370,8 +389,8 @@ export class OrderService {
       [orderId]
     );
     const [payments] = await pool.query("SELECT * FROM payments WHERE order_id = ?", [orderId]);
-    const [shipments] = await pool.query("SELECT * FROM shipments WHERE order_id = ?", [orderId]);
-    return { ...customerOrder(orders[0], items), payment: payments[0] || null, shipment: shipments[0] || null };
+    const { shipments, events } = await fulfillmentFor([Number(orderId)]);
+    return { ...customerOrder(orders[0], items), payment: payments[0] || null, shipment: shipments[0] || null, events };
   }
 
   // ─── Cancel order (customer) ─────────────────────────────────────────────────
@@ -382,7 +401,13 @@ export class OrderService {
       const [orders] = await connection.query("SELECT * FROM orders WHERE id = ? AND user_id = ? FOR UPDATE", [orderId, userId]);
       if (!orders.length) throw Object.assign(new Error("Order not found"), { status: 404 });
       if (orders[0].status !== "pending") throw Object.assign(new Error("Only pending orders can be cancelled"), { status: 400 });
+      const [inFlight] = await connection.query(
+        "SELECT id FROM payments WHERE order_id = ? AND status = 'processing' FOR UPDATE",
+        [orderId]
+      );
+      if (inFlight.length) throw Object.assign(new Error("A payment for this order is being confirmed. Please try again in a few minutes."), { status: 409 });
       await releaseOrder(connection, orders[0]);
+      await addOrderEvent(connection, orderId, { actor: "customer", type: "cancelled", message: "Order cancelled by you." });
     });
   }
 
@@ -391,7 +416,8 @@ export class OrderService {
     const [orders] = await pool.query(`
       SELECT o.*, COALESCE(o.email, u.email) AS email, u.first_name, u.last_name,
              COALESCE(o.phone, MAX(cp.phone)) AS phone,
-             COUNT(oi.id) AS item_count, MAX(p.method) AS payment_method
+             COUNT(oi.id) AS item_count, MAX(p.method) AS payment_method, MAX(p.status) AS payment_status,
+             (SELECT CONCAT_WS(' · ', courier_name, tracking_number) FROM shipments s WHERE s.order_id = o.id ORDER BY s.id DESC LIMIT 1) AS tracking
       FROM orders o LEFT JOIN users u ON o.user_id = u.id
       LEFT JOIN customer_profiles cp ON cp.user_id = o.user_id
       LEFT JOIN order_items oi ON oi.order_id = o.id
@@ -416,10 +442,16 @@ export class OrderService {
   // back exactly once; a cancelled or delivered order is final, so stock can
   // never be restored twice or silently double-counted.
   static async updateStatus(orderId, status) {
+    if (status === "shipped" || status === "delivered") {
+      throw Object.assign(new Error("Use Fulfill to add tracking and ship the order, then Mark as delivered."), { status: 400 });
+    }
     if (!ORDER_TRANSITIONS[status]) throw Object.assign(new Error("Invalid status"), { status: 400 });
 
     await withTransaction(async (connection) => {
-      const [orders] = await connection.query("SELECT * FROM orders WHERE id = ? FOR UPDATE", [orderId]);
+      const [orders] = await connection.query(
+        "SELECT o.*, p.method AS payment_method, p.status AS payment_status FROM orders o LEFT JOIN payments p ON p.order_id = o.id WHERE o.id = ? FOR UPDATE",
+        [orderId]
+      );
       const order = orders[0];
       if (!order) throw Object.assign(new Error("Order not found"), { status: 404 });
       if (order.status === status) return; // already there — nothing to do
@@ -431,8 +463,14 @@ export class OrderService {
         );
       }
 
-      if (status === "cancelled") await releaseOrder(connection, order);
-      else await connection.query("UPDATE orders SET status = ? WHERE id = ?", [status, orderId]);
+      if (status === "cancelled") {
+        await releaseOrder(connection, order);
+        await addOrderEvent(connection, orderId, { actor: "admin", type: "cancelled", message: "Order cancelled by the store." });
+      } else {
+        assertPaidIfOnline(order);
+        await connection.query("UPDATE orders SET status = 'processing', confirmed_at = NOW() WHERE id = ?", [orderId]);
+        await addOrderEvent(connection, orderId, { actor: "admin", type: "confirmed", message: "Order confirmed — we're preparing it for shipping." });
+      }
     });
   }
 }

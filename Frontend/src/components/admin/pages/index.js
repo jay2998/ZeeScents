@@ -7,5 +7,6 @@ export * from "./Customers";
 export * from "./Promotions";
 export * from "./Reviews";
 export * from "./Payments";
+export * from "./Returns";
 export * from "./Settings";
 export * from "./WebsiteEditor";

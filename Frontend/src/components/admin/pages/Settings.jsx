@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { User, KeyRound, Store, Truck, Wallet, Percent, Bell } from "lucide-react";
+import { User, KeyRound, Store, Truck, Percent, Bell, Undo2 } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
-import { FormField, TextInput } from "../components/ui/FormField";
+import { FormField, TextArea, TextInput } from "../components/ui/FormField";
 import { Button } from "../components/ui/Button";
 import { useToast } from "../components/ui/Toast";
 import { getSettings, saveSettings } from "../api/adminService";
@@ -56,13 +56,6 @@ const Toggle = ({ label, description, checked, onChange }) => (
       <span className={"h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 " + (checked ? "translate-x-5" : "translate-x-0")} />
     </span>
   </button>
-);
-
-const MethodLabel = ({ color, children }) => (
-  <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-zs-charcoal/55">
-    <span className={"h-2 w-2 rounded-full " + color} />
-    {children}
-  </p>
 );
 
 export const Settings = () => {
@@ -207,33 +200,31 @@ export const Settings = () => {
           <div className="mb-4"><Toggle label="Allow cash on delivery" description="Customers can pay when the order arrives." checked={form.shipping.codEnabled} onChange={(v) => update("shipping", "codEnabled", v)} /></div>
         </SectionCard>
 
-        <SectionCard icon={Wallet} title="Payment accounts" description="Your JazzCash/Easypaisa numbers, shown to customers at checkout so they know where to send transfers." onSubmit={save("payment")} saving={saving === "payment"}>
-          <MethodLabel color="bg-orange-500">JazzCash</MethodLabel>
-          <div className="grid grid-cols-2 gap-4">
-            <FormField label="Phone number" htmlFor="pay-jc-number">
-              <TextInput id="pay-jc-number" placeholder="03xx-xxxxxxx" value={form.payment.jazzcash.number} onChange={(e) => setForm((f) => ({ ...f, payment: { ...f.payment, jazzcash: { ...f.payment.jazzcash, number: e.target.value } } }))} />
-            </FormField>
-            <FormField label="Account title" htmlFor="pay-jc-name">
-              <TextInput id="pay-jc-name" placeholder="Business or owner name" value={form.payment.jazzcash.name} onChange={(e) => setForm((f) => ({ ...f, payment: { ...f.payment, jazzcash: { ...f.payment.jazzcash, name: e.target.value } } }))} />
-            </FormField>
-          </div>
-          <div className="mt-1"><MethodLabel color="bg-green-600">Easypaisa</MethodLabel></div>
-          <div className="grid grid-cols-2 gap-4">
-            <FormField label="Phone number" htmlFor="pay-ep-number">
-              <TextInput id="pay-ep-number" placeholder="03xx-xxxxxxx" value={form.payment.easypaisa.number} onChange={(e) => setForm((f) => ({ ...f, payment: { ...f.payment, easypaisa: { ...f.payment.easypaisa, number: e.target.value } } }))} />
-            </FormField>
-            <FormField label="Account title" htmlFor="pay-ep-name">
-              <TextInput id="pay-ep-name" placeholder="Business or owner name" value={form.payment.easypaisa.name} onChange={(e) => setForm((f) => ({ ...f, payment: { ...f.payment, easypaisa: { ...f.payment.easypaisa, name: e.target.value } } }))} />
-            </FormField>
-          </div>
-          <p className="mb-3 rounded-xl bg-zs-beige/40 px-3.5 py-2.5 text-xs leading-relaxed text-zs-charcoal/55">Leave a method's number blank to hide it from checkout — only Cash on Delivery and configured methods are offered to customers.</p>
-        </SectionCard>
-
         <SectionCard icon={Percent} title="Tax" description="Applied at checkout across all orders." onSubmit={save("tax")} saving={saving === "tax"}>
           <FormField label="Tax rate (%)" htmlFor="t-percent">
             <TextInput id="t-percent" type="number" min="0" step="0.1" value={form.tax.taxPercent} onChange={(e) => update("tax", "taxPercent", Number(e.target.value))} />
           </FormField>
           <div className="mb-4"><Toggle label="Prices are tax-inclusive" description="Tax is already included in product prices." checked={form.tax.taxInclusive} onChange={(v) => update("tax", "taxInclusive", v)} /></div>
+        </SectionCard>
+
+        <SectionCard icon={Undo2} title="Returns policy" description="Used by the returns page, emails and automatic expiry." onSubmit={save("returns")} saving={saving === "returns"}>
+          <div className="grid grid-cols-2 gap-4">
+            <FormField label="Return window (days)" htmlFor="r-window" hint="Counted from delivery.">
+              <TextInput id="r-window" type="number" min="1" max="365" value={form.returns.windowDays} onChange={(e) => update("returns", "windowDays", Number(e.target.value))} />
+            </FormField>
+            <FormField label="Ship back within (days)" htmlFor="r-shipby" hint="After approval; then it expires.">
+              <TextInput id="r-shipby" type="number" min="1" max="90" value={form.returns.shipByDays} onChange={(e) => update("returns", "shipByDays", Number(e.target.value))} />
+            </FormField>
+          </div>
+          <FormField label="Return address" htmlFor="r-address" hint="Shown to customers only after you approve their return.">
+            <TextArea id="r-address" className="min-h-[80px]" placeholder={"ZeeScents Returns\nStreet, Area\nCity, Postal code\nPhone"} value={form.returns.returnAddress} onChange={(e) => update("returns", "returnAddress", e.target.value)} />
+          </FormField>
+          <FormField label="Packing instructions" htmlFor="r-instructions">
+            <TextArea id="r-instructions" className="min-h-[70px]" value={form.returns.instructions} onChange={(e) => update("returns", "instructions", e.target.value)} />
+          </FormField>
+          <FormField label="Store credit bonus (%)" htmlFor="r-bonus" hint="Extra value when customers choose store credit instead of a refund. 0 to turn off.">
+            <TextInput id="r-bonus" type="number" min="0" max="50" value={form.returns.storeCreditBonusPercent} onChange={(e) => update("returns", "storeCreditBonusPercent", Number(e.target.value))} />
+          </FormField>
         </SectionCard>
       </div>
 

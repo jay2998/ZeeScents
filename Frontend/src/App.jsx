@@ -14,6 +14,8 @@ import { AdminLayout, adminRouteChildren } from "./components/admin/adminRoutes"
 import CartPage from "./pages/CartPage";
 import Checkout from "./pages/Checkout";
 import OrderSuccess from "./pages/OrderSuccess";
+import Returns from "./pages/Returns";
+import ReturnStatus from "./pages/ReturnStatus";
 import Orders from "./pages/Orders";
 import OrderDetail from "./pages/OrderDetail";
 import Wishlist from "./pages/Wishlist";
@@ -61,8 +63,9 @@ const App = () => {
           <Route path="/shop/:slug" element={<ProductDetails />} />
           <Route path='/contact' element={<Contact/>} />
           <Route path="/cart" element={<CartPage/>} />
-          <Route path="/checkout" element={<Checkout/>} />
           <Route path="/order-success/:orderId" element={<OrderSuccess/>} />
+          <Route path="/returns" element={<Returns/>} />
+          <Route path="/returns/:rma" element={<ReturnStatus/>} />
           <Route path="/wishlist" element={<Wishlist/>} />
           <Route path="/faq" element={<FAQ/>} />
           <Route path="/shipping-returns" element={<ShippingReturns/>} />
@@ -88,6 +91,7 @@ const App = () => {
             </ProtectedRoute>
         }/>
 
+        <Route path="/checkout" element={<Checkout/>} />
         <Route path="/reset-password" element={<ResetPassword/>} />
         <Route path="/auth/google/callback" element={<GoogleAuthCallback/>} />
 

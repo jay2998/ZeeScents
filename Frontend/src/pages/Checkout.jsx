@@ -1,36 +1,30 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
-import {
-  Banknote,
-  CheckCircle2,
-  Copy,
-  Lock,
-  Smartphone,
-  Truck,
-  UploadCloud,
-} from "lucide-react";
+import { ArrowLeft, Banknote, ChevronDown, Loader2, Lock, ShieldCheck, Smartphone } from "lucide-react";
 import { placeOrderThunk } from "../features/orders/ordersThunks";
-import {
-  getPaymentAccountsRequest,
-  submitPaymentProofRequest,
-} from "../api/ordersApi";
+import { getPaymentAccountsRequest } from "../api/ordersApi";
 import { validatePromoRequest } from "../api/promotionsApi";
 import { formatPrice } from "../utils/price";
 import { resolveImg } from "../utils/resolveImg";
-import FramedImage from "../components/ui/FramedImage";
 import { useShipping } from "../utils/shipping";
-import PageHeader from "../components/layout/PageHeader";
+import useJazzCashPayment from "../components/checkout/useJazzCashPayment";
+import logo from "../assets/Logo.png";
+import { Label, SectionTitle, SYSTEM_FONT, inputGrouped, inputSingle } from "../components/ui/formStyles";
+
+const METHOD_META = {
+  jazzcash: { label: "JazzCash", hint: "Approve on your phone with your MPIN", Icon: Smartphone },
+  cod: { label: "Cash on delivery", hint: "Pay when your order arrives", Icon: Banknote },
+};
 
 const Checkout = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const items = useSelector((state) => state.cart?.items) || [];
+  const cartItems = useSelector((state) => state.cart?.items) || [];
 
-  const [contact, setContact] = useState({ email: "" });
-
+  const [email, setEmail] = useState("");
   const [address, setAddress] = useState({
     fullName: "",
     phone: "",
@@ -39,782 +33,540 @@ const Checkout = () => {
     postalCode: "",
     country: "Pakistan",
   });
+  const [wallet, setWallet] = useState({ mobile: "", cnic: "" });
 
-  const [paymentMethod, setPaymentMethod] = useState("cod");
-
-  const [accounts, setAccounts] = useState({
-    jazzcash: null,
-    easypaisa: null,
-  });
+  const [jazzCashOnline, setJazzCashOnline] = useState(false);
+  const [chosenMethod, setChosenMethod] = useState(null);
+  const paymentMethod = chosenMethod || (jazzCashOnline ? "jazzcash" : "cod");
+  const methods = jazzCashOnline ? ["jazzcash", "cod"] : ["cod"];
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [summaryOpen, setSummaryOpen] = useState(false);
 
-  // One idempotency key per checkout visit, reused if "Place order" is
-  // pressed again (double click, retry after a dropped connection) — the
-  // server then returns the order it already placed instead of a second one.
+  // One idempotency key per checkout visit, reused if "Pay" is pressed
+  // again — the server then returns the order it already placed.
   const [checkoutKey] = useState(() =>
     globalThis.crypto?.randomUUID?.() ||
     `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
   );
 
-  const [pendingOrder, setPendingOrder] = useState(null);
-  const [transactionId, setTransactionId] = useState("");
-  const [receipt, setReceipt] = useState(null);
-  const [proofSubmitting, setProofSubmitting] = useState(false);
-  const [proofError, setProofError] = useState("");
+  // Set once the order exists and is awaiting a JazzCash payment; the cart
+  // is cleared at that point, so the summary is kept here.
+  const [placed, setPlaced] = useState(null);
 
-  // Shown after "Place Order" is clicked, before the order is actually
-  // submitted — lets the customer double-check items, address and total.
-  const [showPreview, setShowPreview] = useState(false);
-
-  // Promo
-  const [appliedPromo, setAppliedPromo] = useState(
-    location.state?.appliedPromo || null
-  );
+  const [appliedPromo, setAppliedPromo] = useState(location.state?.appliedPromo || null);
+  const [promoOpen, setPromoOpen] = useState(false);
   const [promoInput, setPromoInput] = useState("");
   const [promoError, setPromoError] = useState("");
   const [promoChecking, setPromoChecking] = useState(false);
 
+  const jazzCash = useJazzCashPayment({
+    onPaid: (order) => navigate("/order-success/" + order.orderId),
+  });
+
   useEffect(() => {
     getPaymentAccountsRequest()
-      .then((data) => setAccounts(data))
-      .catch(() =>
-        setAccounts({
-          jazzcash: null,
-          easypaisa: null,
-        })
-      );
+      .then((data) => setJazzCashOnline(Boolean(data?.jazzcash?.online)))
+      .catch(() => setJazzCashOnline(false));
   }, []);
 
-  const methodAvailable = (id) =>
-    id === "cod" || Boolean(accounts[id]?.number);
+  const liveSubtotal = cartItems.reduce((sum, item) => sum + Number(item.price) * item.quantity, 0);
+  const { cost: liveShipping } = useShipping(liveSubtotal);
+  const liveDiscount = appliedPromo?.discount || 0;
 
-  const methods = [
-    ["jazzcash", "JazzCash", Smartphone],
-    ["easypaisa", "Easypaisa", Smartphone],
-    ["cod", "Cash on Delivery", Banknote],
-  ].filter(([id]) => methodAvailable(id));
+  const view = placed?.summary || {
+    items: cartItems,
+    subtotal: liveSubtotal,
+    shipping: liveShipping,
+    discount: liveDiscount,
+    total: Math.max(liveSubtotal + liveShipping - liveDiscount, 0),
+  };
 
-  const subtotal = items.reduce(
-    (sum, item) => sum + Number(item.price) * item.quantity,
-    0
-  );
+  const busy = submitting || jazzCash.busy;
+  const locked = Boolean(placed) || busy;
 
-  // Shipping is admin-configurable; shared with the bag and cart drawer.
-  const { cost: shippingCost } = useShipping(subtotal);
-
-  const discount = appliedPromo?.discount || 0;
-
-  const total = Math.max(subtotal + shippingCost - discount, 0);
-
-  // FIXED: no event parameter because this is no longer a form submit
   const applyPromo = async () => {
     const code = promoInput.trim().toUpperCase();
-
     if (!code) return;
-
     setPromoChecking(true);
     setPromoError("");
-
     try {
-      const result = await validatePromoRequest(code, subtotal);
-
+      const result = await validatePromoRequest(code, liveSubtotal);
       setAppliedPromo({
         code: result.promo_code,
         discount: result.discount,
         discount_type: result.discount_type,
         discount_value: result.discount_value,
       });
+      setPromoOpen(false);
     } catch (error) {
       setAppliedPromo(null);
-
-      setPromoError(
-        error.response?.data?.message || "That code isn't valid."
-      );
+      setPromoError(error.response?.data?.message || "That code isn't valid.");
     } finally {
       setPromoChecking(false);
     }
   };
 
-  // Step 1: the form's submit just opens the review preview — nothing is
-  // sent to the server yet. Native HTML5 "required" validation still runs
-  // before this fires, so the preview only opens once the form is valid.
-  const openPreview = (event) => {
-    event.preventDefault();
-    setSubmitError("");
-    setShowPreview(true);
-  };
-
-  // Step 2: the customer confirms in the preview — this is what actually
-  // places the order.
-  const confirmOrder = async () => {
+  const placeOrder = async () => {
     setSubmitting(true);
-    setSubmitError("");
-
     try {
       const result = await dispatch(
         placeOrderThunk({
-          email: contact.email.trim(),
+          email: email.trim(),
           shipping_address: address,
           payment_method: paymentMethod,
           promo_code: appliedPromo?.code || undefined,
           idempotencyKey: checkoutKey,
-
           clientOrder: {
             id: null,
             date: new Date().toISOString(),
             status: "Processing",
-            items,
-            contact,
+            items: cartItems,
+            contact: { email },
             address,
             shippingMethod: "standard",
             paymentMethod,
-            total,
+            total: view.total,
           },
         })
       ).unwrap();
-
-      setShowPreview(false);
-
-      if (paymentMethod === "cod") {
-        navigate("/order-success/" + result.orderId);
-        return;
-      }
-
-      setPendingOrder({
-        orderId: result.orderId,
-        paymentToken: result.payment.token,
-        method: paymentMethod,
-        total,
-      });
+      return result;
     } catch (error) {
-      // This checkout already produced an order (e.g. the first response was
+      // This checkout already produced an order (the first response was
       // lost) — take the shopper to it rather than showing an error.
       if (error?.orderId) {
-        setShowPreview(false);
         navigate("/order-success/" + error.orderId);
-        return;
+        return null;
       }
-      setSubmitError(
-        error?.message ||
-          "We could not place your order. Please try again."
-      );
+      setSubmitError(error?.message || "We could not place your order. Please try again.");
+      return null;
     } finally {
       setSubmitting(false);
     }
   };
 
-  const submitProof = async (event) => {
+  const submit = async (event) => {
     event.preventDefault();
+    setSubmitError("");
 
-    setProofError("");
-
-    if (!receipt) {
-      setProofError("Upload a screenshot of your payment.");
-      return;
+    let order = placed;
+    if (!order) {
+      const summary = { ...view, items: cartItems };
+      const result = await placeOrder();
+      if (!result) return;
+      if (paymentMethod === "cod") {
+        navigate("/order-success/" + result.orderId);
+        return;
+      }
+      order = { orderId: result.orderId, paymentToken: result.payment.token, summary };
+      setPlaced(order);
     }
-
-    setProofSubmitting(true);
-
-    try {
-      await submitPaymentProofRequest(pendingOrder.orderId, {
-        paymentToken: pendingOrder.paymentToken,
-        transactionId,
-        receipt,
-      });
-
-      navigate("/order-success/" + pendingOrder.orderId);
-    } catch (error) {
-      setProofError(
-        error?.response?.data?.message ||
-          "We could not record your payment details. Please try again."
-      );
-    } finally {
-      setProofSubmitting(false);
-    }
+    jazzCash.charge(order, wallet);
   };
 
-  const copyNumber = (number) => {
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(number).catch(() => {});
-    }
-  };
-
-  if (!items.length && !pendingOrder) {
+  if (!cartItems.length && !placed) {
     return (
-      <section className="flex min-h-[70vh] flex-col items-center justify-center gap-4 bg-white px-6 text-center">
-        <p className="text-xl font-semibold">Your bag is empty</p>
-
-        <Link
-          to="/shops"
-          className="rounded-full bg-black px-7 py-3 text-sm font-medium text-white"
-        >
-          Browse Shop
+      <section className="flex min-h-screen flex-col items-center justify-center gap-4 bg-white px-6 text-center" style={{ fontFamily: SYSTEM_FONT }}>
+        <p className="text-lg font-semibold text-[#1a1a1a]">Your bag is empty</p>
+        <Link to="/shops" className="rounded-md bg-[#1a1a1a] px-5 py-2.5 text-sm font-medium text-white">
+          Browse the shop
         </Link>
       </section>
     );
   }
 
-  if (pendingOrder) {
-    const account = accounts[pendingOrder.method];
+  const setField = (name) => (e) => setAddress({ ...address, [name]: e.target.value });
 
-    const label =
-      pendingOrder.method === "jazzcash"
-        ? "JazzCash"
-        : "Easypaisa";
-
-    return (
-      <section className="page-section min-h-screen bg-white">
-        <div className="page-inner max-w-2xl">
-          <PageHeader
-            eyebrow="Payment"
-            breadcrumbs={[{ label: "Bag", to: "/cart" }, { label: "Checkout" }, { label: "Payment" }]}
-            title="Complete your transfer"
-            subtitle={`Order #${pendingOrder.orderId} is reserved. Send ${formatPrice(
-              pendingOrder.total
-            )} via ${label}, then upload a screenshot of the payment so we can confirm it.`}
-          />
-
-          <div className="mb-6 flex items-center justify-between rounded-xl bg-[#f8f8f8] p-5">
-            <div>
-              <p className="text-xs uppercase tracking-[.12em] text-black/40">
-                {label} account
-              </p>
-
-              <p className="mt-1 font-mono text-lg font-semibold">
-                {account?.number || "Not configured yet"}
-              </p>
-
-              {account?.name && (
-                <p className="text-sm text-black/60">
-                  {account.name}
-                </p>
-              )}
-            </div>
-
-            {account?.number && (
-              <button
-                type="button"
-                onClick={() => copyNumber(account.number)}
-                className="flex items-center gap-1.5 rounded-full border border-black/10 px-3 py-2 text-xs font-medium hover:bg-black/5"
-              >
-                <Copy size={13} />
-                Copy
-              </button>
-            )}
-          </div>
-
-          <form
-            onSubmit={submitProof}
-            className="flex flex-col gap-4"
-          >
-            <label className="flex flex-col gap-1.5 text-sm">
-              <span className="font-medium">
-                Payment screenshot
-              </span>
-
-              <div className="flex items-center gap-3 rounded-xl border border-dashed border-black/15 bg-[#f8f8f8] px-4 py-3 text-sm text-black/60">
-                <UploadCloud size={16} />
-
-                <input
-                  required
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) =>
-                    setReceipt(e.target.files?.[0] || null)
-                  }
-                  className="w-full text-xs file:mr-3 file:rounded-full file:border-0 file:bg-black file:px-3 file:py-1.5 file:text-xs file:text-white"
-                />
-              </div>
-
-              {receipt && (
-                <span className="flex items-center gap-1 text-xs text-emerald-700">
-                  <CheckCircle2 size={13} />
-                  {receipt.name}
-                </span>
-              )}
-            </label>
-
-            <label className="flex flex-col gap-1.5 text-sm">
-              <span className="font-medium">
-                Transaction ID{" "}
-                <span className="font-normal text-black/40">
-                  (optional)
-                </span>
-              </span>
-
-              <input
-                value={transactionId}
-                onChange={(e) =>
-                  setTransactionId(e.target.value)
-                }
-                placeholder="e.g. TXN123456789"
-                className="rounded-xl border border-black/10 bg-[#f8f8f8] px-4 py-3 text-sm outline-none focus:border-black/30"
-              />
-            </label>
-
-            <button
-              type="submit"
-              disabled={proofSubmitting}
-              className="mt-2 w-full rounded-xl bg-black py-3.5 text-sm font-medium text-white disabled:opacity-60"
-            >
-              {proofSubmitting
-                ? "Submitting..."
-                : "Submit payment details"}
-            </button>
-
-            {proofError && (
-              <p
-                role="alert"
-                className="text-center text-xs text-red-600"
-              >
-                {proofError}
-              </p>
-            )}
-
-            <p className="text-center text-xs text-black/40">
-              We'll confirm your payment and start processing your
-              order, usually within a few hours.
-            </p>
-          </form>
-        </div>
-      </section>
-    );
-  }
-
-  const field = (name, placeholder, span = "", type = "text") => (
-    <input
-      required
-      type={type}
-      inputMode={type === "tel" ? "tel" : undefined}
-      autoComplete={type === "tel" ? "tel" : undefined}
-      minLength={type === "tel" ? 10 : undefined}
-      name={name}
-      placeholder={placeholder}
-      value={address[name]}
-      onChange={(e) =>
-        setAddress({
-          ...address,
-          [name]: e.target.value,
-        })
-      }
-      className={
-        "rounded-xl border border-black/10 bg-[#f8f8f8] px-4 py-3 text-sm outline-none focus:border-black/30 " +
-        span
-      }
-    />
-  );
-
-  const paymentDescription = () => {
-    if (paymentMethod === "cod") {
-      return "Pay cash when your order arrives.";
-    }
-
-    const label =
-      paymentMethod === "jazzcash"
-        ? "JazzCash"
-        : "Easypaisa";
-
-    return `After placing your order, we'll show you our ${label} account number to send payment to. You'll confirm the transaction ID on the next step.`;
+  const payLabel = () => {
+    if (submitting) return "Processing…";
+    if (jazzCash.phase === "approving") return "Waiting for approval…";
+    if (jazzCash.phase === "confirming") return "Confirming payment…";
+    if (paymentMethod === "cod") return "Place order";
+    return `Pay ${formatPrice(view.total)}`;
   };
 
+  const totalsRow = (label, value, className = "") => (
+    <div className={"flex justify-between text-[14px] " + className}>
+      <span>{label}</span>
+      <span className="tabular-nums">{value}</span>
+    </div>
+  );
+
   return (
-    <section className="page-section min-h-screen bg-white">
-      <div className="page-inner">
-        <PageHeader
-          eyebrow="Checkout"
-          breadcrumbs={[{ label: "Bag", to: "/cart" }, { label: "Checkout" }]}
-          title="Checkout"
-          subtitle="Enter your details and complete your order."
-        />
-
-        {/* MAIN CHECKOUT FORM */}
-        <form
-          onSubmit={openPreview}
-          className="flex flex-col gap-10 lg:flex-row"
-        >
-          <div className="flex flex-1 flex-col gap-8">
-            {/* Contact */}
-            <div>
-              <h2 className="mb-4 text-sm font-semibold uppercase tracking-[.12em] text-black/50">
-                Contact
-              </h2>
-
-              <input
-                required
-                type="email"
-                placeholder="you@example.com"
-                value={contact.email}
-                onChange={(e) =>
-                  setContact({ email: e.target.value })
-                }
-                className="w-full rounded-xl border border-black/10 bg-[#f8f8f8] px-4 py-3 text-sm outline-none"
+    <div className="min-h-screen bg-white text-[#1a1a1a] antialiased lg:flex" style={{ fontFamily: SYSTEM_FONT }}>
+      {/* ── Order summary ─────────────────────────────────────────────── */}
+      <aside className="border-b border-[#ececef] bg-[#f7f7f8] lg:flex lg:w-1/2 lg:justify-end lg:border-b-0 lg:border-r">
+        <div className="mx-auto w-full max-w-[460px] px-5 pb-6 pt-5 sm:px-8 lg:sticky lg:top-0 lg:mx-0 lg:self-start lg:px-12 lg:pb-16 lg:pt-12">
+          <div className="flex items-center gap-3">
+            <Link
+              to="/cart"
+              aria-label="Back to bag"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-[#6b6b73] transition hover:bg-black/5 hover:text-[#1a1a1a]"
+            >
+              <ArrowLeft size={18} />
+            </Link>
+            <Link to="/" aria-label="ZeeScents home" className="relative h-9 w-[96px] shrink-0 overflow-hidden">
+              <img
+                src={logo}
+                alt="ZeeScents"
+                className="absolute left-1/2 top-1/2 w-[100px] max-w-none -translate-x-1/2 -translate-y-[52%] invert"
               />
-            </div>
-
-            {/* Shipping Address */}
-            <div>
-              <h2 className="mb-4 text-sm font-semibold uppercase tracking-[.12em] text-black/50">
-                Shipping address
-              </h2>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {field(
-                  "fullName",
-                  "Full name",
-                  "sm:col-span-2"
-                )}
-
-                {field(
-                  "phone",
-                  "Phone number (e.g. 0300 1234567)",
-                  "sm:col-span-2",
-                  "tel"
-                )}
-
-                {field(
-                  "street",
-                  "Street address",
-                  "sm:col-span-2"
-                )}
-
-                {field("city", "City")}
-
-                {field("postalCode", "Postal code")}
-
-                {field(
-                  "country",
-                  "Country",
-                  "sm:col-span-2"
-                )}
-              </div>
-            </div>
-
-            {/* Shipping Method */}
-            <div>
-              <h2 className="mb-4 text-sm font-semibold uppercase tracking-[.12em] text-black/50">
-                Shipping method
-              </h2>
-
-              <div className="flex items-center justify-between rounded-xl border border-black bg-black/5 px-4 py-3.5">
-                <span className="flex items-center gap-3">
-                  <Truck size={18} />
-
-                  <span>
-                    <b className="block text-sm">
-                      Standard Shipping
-                    </b>
-
-                    <small className="text-black/50">
-                      5–7 business days
-                    </small>
-                  </span>
-                </span>
-
-                <b>
-                  {shippingCost === 0
-                    ? "Free"
-                    : formatPrice(shippingCost)}
-                </b>
-              </div>
-            </div>
-
-            {/* Payment */}
-            <div>
-              <h2 className="mb-4 text-sm font-semibold uppercase tracking-[.12em] text-black/50">
-                Payment
-              </h2>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {methods.map(([id, label, Icon]) => (
-                  <button
-                    type="button"
-                    key={id}
-                    onClick={() => setPaymentMethod(id)}
-                    className={
-                      "flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-medium " +
-                      (paymentMethod === id
-                        ? "border-black bg-black/5"
-                        : "border-black/10 text-black/60")
-                    }
-                  >
-                    <Icon size={16} />
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <p className="mt-4 rounded-xl bg-[#f8f8f8] p-4 text-sm text-black/60">
-                {paymentDescription()}
-              </p>
-
-              <p className="mt-3 flex items-center gap-1.5 text-xs text-black/40">
-                <Lock size={12} />
-                No card details are ever collected — transfers go
-                straight to our verified account.
-              </p>
-            </div>
+            </Link>
           </div>
 
-          {/* ORDER SUMMARY */}
-          <aside className="w-full shrink-0 lg:w-[360px]">
-            <div className="sticky top-24 flex flex-col gap-5 rounded-2xl bg-[#f8f8f8] p-6">
-              <h2 className="text-lg font-semibold">
-                Order Summary
-              </h2>
+          <div className="mt-6 lg:mt-10">
+            <p className="text-[15px] font-medium text-[#6b6b73]">Pay ZeeScents</p>
+            <p className="mt-1 text-[36px] font-semibold leading-tight tracking-tight tabular-nums">
+              {formatPrice(view.total)}
+            </p>
+          </div>
 
-              <div className="flex max-h-64 flex-col gap-4 overflow-y-auto">
-                {items.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex gap-3"
-                  >
-                    <FramedImage
-                      src={resolveImg(item.image_url || item.image)}
-                      alt={item.name || item.title}
-                      depth={false}
-                      className="h-16 w-14 shrink-0 rounded-lg bg-[#ededed]"
-                    />
-
-                    <div className="flex flex-1 items-center justify-between">
-                      <div>
-                        <p className="text-sm">
-                          {item.name || item.title} ×{" "}
-                          {item.quantity}
-                        </p>
-                        {item.has_discount && (
-                          <p className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-black/45">
-                            <span>{formatPrice(item.price)} each</span>
-                            <span className="text-black/30 line-through">{formatPrice(item.original_price)}</span>
-                          </p>
-                        )}
-                      </div>
-
-                      <b className="text-sm">
-                        {formatPrice(
-                          item.price * item.quantity
-                        )}
-                      </b>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              {/* PROMO - NOT A FORM ANYMORE */}
-              <div className="flex flex-col gap-2">
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={promoInput}
-                    onChange={(e) =>
-                      setPromoInput(e.target.value)
-                    }
-                    placeholder="Promo code"
-                    className="flex-1 rounded-xl border border-black/10 bg-white px-4 py-2.5 text-sm text-black outline-none focus:border-black/30"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={applyPromo}
-                    disabled={promoChecking}
-                    className="rounded-xl bg-black px-4 py-2.5 text-sm font-medium text-white hover:bg-black/90 disabled:opacity-50"
-                  >
-                    {promoChecking
-                      ? "Checking…"
-                      : "Apply"}
-                  </button>
-                </div>
-
-                {promoError && (
-                  <p className="text-xs text-red-500">
-                    {promoError}
-                  </p>
-                )}
-
-                {appliedPromo && (
-                  <p className="text-xs text-[#8a7148]">
-                    Code {appliedPromo.code} applied
-                  </p>
-                )}
-              </div>
-
-              {/* TOTALS */}
-              <div className="flex flex-col gap-2 border-t border-black/10 pt-4 text-sm">
-                <div className="flex justify-between text-black/70">
-                  <span>Subtotal</span>
-                  <span>{formatPrice(subtotal)}</span>
-                </div>
-
-                {appliedPromo && (
-                  <div className="flex justify-between text-[#8a7148]">
-                    <span>Discount</span>
-                    <span>
-                      -{formatPrice(discount)}
-                    </span>
-                  </div>
-                )}
-
-                <div className="flex justify-between text-black/70">
-                  <span>Standard shipping</span>
-                  <span>
-                    {shippingCost === 0
-                      ? "Free"
-                      : formatPrice(shippingCost)}
-                  </span>
-                </div>
-
-                <div className="mt-2 flex justify-between border-t border-black/10 pt-3 text-base font-semibold">
-                  <span>Total</span>
-                  <span>{formatPrice(total)}</span>
-                </div>
-              </div>
-
-              {/* MAIN FORM SUBMIT — opens the review preview; the order is
-                  only actually placed when the customer confirms there. */}
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full rounded-xl bg-black py-3.5 text-sm font-medium text-white disabled:opacity-60"
-              >
-                {paymentMethod === "cod"
-                  ? "Place Order"
-                  : "Continue to Payment Details"}
-              </button>
-            </div>
-          </aside>
-        </form>
-      </div>
-
-      {showPreview && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="order-preview-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
-          onClick={() => !submitting && setShowPreview(false)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[90vh] w-full flex-col rounded-t-2xl bg-white sm:max-w-lg sm:rounded-2xl"
+          <button
+            type="button"
+            onClick={() => setSummaryOpen((open) => !open)}
+            className="mt-3 flex items-center gap-1 rounded-md text-[13px] font-medium text-[#6b6b73] hover:text-[#1a1a1a] lg:hidden"
+            aria-expanded={summaryOpen}
           >
-            <div className="flex items-center justify-between border-b border-black/10 px-6 py-5">
-              <h2 id="order-preview-title" className="text-lg font-semibold">
-                Review your order
-              </h2>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setShowPreview(false)}
-                disabled={submitting}
-                className="text-black/40 transition hover:text-black disabled:opacity-40"
-              >
-                ✕
-              </button>
-            </div>
+            {summaryOpen ? "Hide" : "View"} details
+            <ChevronDown size={15} className={"transition " + (summaryOpen ? "rotate-180" : "")} />
+          </button>
 
-            <div className="flex-1 overflow-y-auto px-6 py-5">
-              <p className="mb-3 text-xs font-semibold uppercase tracking-[.12em] text-black/40">
-                {items.length} {items.length === 1 ? "item" : "items"}
-              </p>
-
-              <div className="flex flex-col gap-4">
-                {items.map((item) => (
-                  <div key={item.id} className="flex gap-3">
-                    <FramedImage
+          <div className={(summaryOpen ? "block" : "hidden") + " mt-6 lg:mt-10 lg:block"}>
+            <ul className="flex flex-col gap-5">
+              {view.items.map((item) => (
+                <li key={item.id} className="flex items-start gap-4">
+                  <div className="relative shrink-0">
+                    <img
                       src={resolveImg(item.image_url || item.image)}
-                      alt={item.name || item.title}
-                      depth={false}
-                      className="h-16 w-14 shrink-0 rounded-lg bg-[#ededed]"
+                      alt=""
+                      className="h-12 w-12 rounded-md border border-black/[.06] bg-white object-cover"
                     />
-                    <div className="flex flex-1 items-start justify-between gap-3">
-                      <div>
-                        <p className="text-sm font-medium">{item.name || item.title}</p>
-                        <p className="mt-0.5 text-xs text-black/50">Qty: {item.quantity}</p>
-                        {item.has_discount && (
-                          <p className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-black/45">
-                            <span>{formatPrice(item.price)} each</span>
-                            <span className="text-black/30 line-through">{formatPrice(item.original_price)}</span>
-                          </p>
-                        )}
-                      </div>
-                      <b className="shrink-0 text-sm tabular-nums">{formatPrice(item.price * item.quantity)}</b>
-                    </div>
+                    {item.quantity > 1 && (
+                      <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#6b6b73] px-1 text-[11px] font-semibold text-white">
+                        {item.quantity}
+                      </span>
+                    )}
                   </div>
-                ))}
-              </div>
-
-              <div className="mt-6 flex flex-col gap-3 border-t border-black/10 pt-5 text-sm">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[.12em] text-black/40">Contact</p>
-                  <p className="mt-1 text-black/80">{contact.email}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[.12em] text-black/40">Shipping to</p>
-                  <p className="mt-1 text-black/80">
-                    {address.fullName}, {address.street}, {address.city}
-                    {address.postalCode ? ` ${address.postalCode}` : ""}, {address.country}
-                  </p>
-                  <p className="mt-1 text-black/80">{address.phone}</p>
-                </div>
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[.12em] text-black/40">Payment method</p>
-                  <p className="mt-1 text-black/80">
-                    {paymentMethod === "cod" ? "Cash on Delivery" : paymentMethod === "jazzcash" ? "JazzCash" : "Easypaisa"}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-6 flex flex-col gap-2 border-t border-black/10 pt-4 text-sm">
-                <div className="flex justify-between text-black/70">
-                  <span>Subtotal</span>
-                  <span>{formatPrice(subtotal)}</span>
-                </div>
-                {appliedPromo && (
-                  <div className="flex justify-between text-[#8a7148]">
-                    <span>Discount</span>
-                    <span>-{formatPrice(discount)}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[14px] font-medium">{item.name || item.title}</p>
+                    <p className="mt-0.5 text-[13px] text-[#6b6b73]">
+                      Qty {item.quantity}
+                      {item.has_discount && (
+                        <span className="ml-2 text-[#a3a3a8] line-through">{formatPrice(item.original_price)}</span>
+                      )}
+                    </p>
                   </div>
-                )}
-                <div className="flex justify-between text-black/70">
-                  <span>Standard shipping</span>
-                  <span>{shippingCost === 0 ? "Free" : formatPrice(shippingCost)}</span>
+                  <p className="text-[14px] font-medium tabular-nums">{formatPrice(item.price * item.quantity)}</p>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-6 flex flex-col gap-3 border-t border-[#e3e3e6] pt-5 text-[#4a4a55]">
+              {totalsRow("Subtotal", formatPrice(view.subtotal), "font-medium text-[#1a1a1a]")}
+
+              {!placed && !appliedPromo && !promoOpen && (
+                <button
+                  type="button"
+                  onClick={() => setPromoOpen(true)}
+                  className="w-fit rounded-md bg-white px-3 py-1.5 text-[13px] font-medium text-[#1a1a1a] shadow-[0_0_0_1px_#e3e3e6] transition hover:shadow-[0_0_0_1px_#c9c9ce]"
+                >
+                  Add promotion code
+                </button>
+              )}
+
+              {!placed && promoOpen && (
+                <div>
+                  <div className="flex gap-2">
+                    <input
+                      autoFocus
+                      value={promoInput}
+                      onChange={(e) => setPromoInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          applyPromo();
+                        }
+                      }}
+                      placeholder="Promotion code"
+                      className={inputSingle + " py-2 text-[14px] uppercase placeholder:normal-case"}
+                    />
+                    <button
+                      type="button"
+                      onClick={applyPromo}
+                      disabled={promoChecking || !promoInput.trim()}
+                      className="shrink-0 rounded-md px-3 text-[14px] font-medium text-[#8a7148] transition hover:bg-black/5 disabled:opacity-40"
+                    >
+                      {promoChecking ? "…" : "Apply"}
+                    </button>
+                  </div>
+                  {promoError && <p className="mt-1.5 text-[13px] text-[#df1b41]">{promoError}</p>}
                 </div>
-                <div className="mt-2 flex justify-between border-t border-black/10 pt-3 text-base font-semibold">
-                  <span>Total</span>
-                  <span>{formatPrice(total)}</span>
+              )}
+
+              {appliedPromo && view.discount > 0 && (
+                <div className="flex items-center justify-between text-[14px]">
+                  <span className="flex items-center gap-2">
+                    <span className="rounded bg-[#ececef] px-1.5 py-0.5 text-[12px] font-semibold tracking-wide text-[#4a4a55]">
+                      {appliedPromo.code}
+                    </span>
+                    {!placed && (
+                      <button
+                        type="button"
+                        onClick={() => setAppliedPromo(null)}
+                        className="text-[12px] text-[#6b6b73] underline-offset-2 hover:underline"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </span>
+                  <span className="tabular-nums">−{formatPrice(view.discount)}</span>
                 </div>
+              )}
+
+              {totalsRow("Shipping", view.shipping === 0 ? "Free" : formatPrice(view.shipping))}
+
+              <div className="border-t border-[#e3e3e6] pt-3">
+                {totalsRow("Total due", formatPrice(view.total), "text-[15px] font-semibold text-[#1a1a1a]")}
               </div>
             </div>
-
-            <div className="flex flex-col gap-2 border-t border-black/10 px-6 py-5 sm:flex-row-reverse">
-              <button
-                type="button"
-                onClick={confirmOrder}
-                disabled={submitting}
-                className="w-full rounded-xl bg-black py-3.5 text-sm font-medium text-white disabled:opacity-60 sm:flex-1"
-              >
-                {submitting ? "Placing order..." : "Confirm & place order"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowPreview(false)}
-                disabled={submitting}
-                className="w-full rounded-xl border border-black/10 py-3.5 text-sm font-medium text-black/70 hover:bg-black/5 disabled:opacity-60 sm:flex-1"
-              >
-                Edit order
-              </button>
-            </div>
-
-            {submitError && (
-              <p role="alert" className="px-6 pb-4 text-center text-xs text-red-600">
-                {submitError}
-              </p>
-            )}
           </div>
         </div>
-      )}
-    </section>
+      </aside>
+
+      {/* ── Details & payment ─────────────────────────────────────────── */}
+      <main className="lg:flex lg:w-1/2">
+        <form
+          onSubmit={submit}
+          className="mx-auto w-full max-w-[460px] px-5 py-8 sm:px-8 lg:mx-0 lg:px-12 lg:py-12 lg:pt-[7.5rem]"
+        >
+          {placed && (
+            <div className="mb-6 rounded-md border border-[#e3e3e6] bg-[#f7f7f8] px-4 py-3 text-[13px] text-[#4a4a55]">
+              Order <b className="text-[#1a1a1a]">#{placed.orderId}</b> is reserved for you. Complete the payment below.
+            </div>
+          )}
+
+          <fieldset disabled={locked} className="flex flex-col gap-8">
+            <section>
+              <SectionTitle>Contact information</SectionTitle>
+              <Label htmlFor="co-email">Email</Label>
+              <input
+                id="co-email"
+                required
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className={inputSingle}
+              />
+            </section>
+
+            <section>
+              <SectionTitle>Shipping address</SectionTitle>
+              <Label htmlFor="co-name">Full name</Label>
+              <input
+                id="co-name"
+                required
+                autoComplete="name"
+                value={address.fullName}
+                onChange={setField("fullName")}
+                className={inputSingle}
+              />
+
+              <div className="mt-4">
+                <Label htmlFor="co-street">Address</Label>
+                <div className="rounded-md shadow-[0_1px_1px_rgba(0,0,0,0.03),0_3px_6px_rgba(0,0,0,0.02)]">
+                  <input
+                    aria-label="Country"
+                    required
+                    autoComplete="country-name"
+                    value={address.country}
+                    onChange={setField("country")}
+                    className={inputGrouped + " rounded-t-md"}
+                  />
+                  <input
+                    id="co-street"
+                    required
+                    autoComplete="street-address"
+                    placeholder="Street address"
+                    value={address.street}
+                    onChange={setField("street")}
+                    className={inputGrouped}
+                  />
+                  <div className="flex">
+                    <input
+                      aria-label="City"
+                      required
+                      autoComplete="address-level2"
+                      placeholder="City"
+                      value={address.city}
+                      onChange={setField("city")}
+                      className={inputGrouped + " w-1/2 rounded-bl-md"}
+                    />
+                    <input
+                      aria-label="Postal code"
+                      required
+                      autoComplete="postal-code"
+                      placeholder="Postal code"
+                      value={address.postalCode}
+                      onChange={setField("postalCode")}
+                      className={inputGrouped + " -ml-px w-1/2 rounded-br-md"}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <Label htmlFor="co-phone">Phone number</Label>
+                <input
+                  id="co-phone"
+                  required
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  minLength={10}
+                  placeholder="0300 1234567"
+                  value={address.phone}
+                  onChange={setField("phone")}
+                  className={inputSingle}
+                />
+              </div>
+            </section>
+          </fieldset>
+
+          <section className="mt-8">
+            <SectionTitle>Payment method</SectionTitle>
+            <div className="overflow-hidden rounded-md border border-[#e3e3e6] shadow-[0_1px_1px_rgba(0,0,0,0.03),0_3px_6px_rgba(0,0,0,0.02)]">
+              {methods.map((id, index) => {
+                const { label, hint, Icon } = METHOD_META[id];
+                const selected = paymentMethod === id;
+                return (
+                  <div key={id} className={index > 0 ? "border-t border-[#e3e3e6]" : ""}>
+                    <label
+                      className={
+                        "flex cursor-pointer items-center gap-3 px-4 py-3.5 transition " +
+                        (selected ? "bg-white" : "bg-white hover:bg-[#fafafa]") +
+                        (locked ? " cursor-default" : "")
+                      }
+                    >
+                      <input
+                        type="radio"
+                        name="payment-method"
+                        value={id}
+                        checked={selected}
+                        disabled={locked}
+                        onChange={() => setChosenMethod(id)}
+                        className="h-4 w-4 accent-[#1a1a1a]"
+                      />
+                      <span
+                        className={
+                          "flex h-8 w-8 items-center justify-center rounded-md " +
+                          (id === "jazzcash" ? "bg-[#fff4d6] text-[#c8102e]" : "bg-[#eef6ee] text-[#2f7d32]")
+                        }
+                      >
+                        <Icon size={16} />
+                      </span>
+                      <span className="flex-1">
+                        <span className="block text-[14px] font-medium">{label}</span>
+                        <span className="block text-[12.5px] text-[#6b6b73]">{hint}</span>
+                      </span>
+                    </label>
+
+                    {selected && id === "jazzcash" && (
+                      <div className="border-t border-[#ececef] bg-[#fcfcfd] px-4 pb-4 pt-3.5">
+                        {jazzCash.busy ? (
+                          <div className="flex items-start gap-3 py-1" role="status" aria-live="polite">
+                            <Loader2 size={18} className="mt-0.5 shrink-0 animate-spin text-[#c9a96e]" />
+                            <div className="text-[13.5px] leading-relaxed text-[#4a4a55]">
+                              {jazzCash.phase === "approving" ? (
+                                <>
+                                  <p className="font-semibold text-[#1a1a1a]">Check your phone</p>
+                                  <p>
+                                    Enter your MPIN in the JazzCash prompt sent to <b>{wallet.mobile}</b> to approve{" "}
+                                    {formatPrice(view.total)}. Keep this page open.
+                                  </p>
+                                </>
+                              ) : (
+                                <>
+                                  <p className="font-semibold text-[#1a1a1a]">Confirming your payment</p>
+                                  <p>This can take a moment. Please don't pay again or close this page.</p>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex gap-3">
+                            <div className="flex-[3]">
+                              <Label htmlFor="co-wallet">JazzCash number</Label>
+                              <input
+                                id="co-wallet"
+                                required
+                                inputMode="numeric"
+                                autoComplete="tel"
+                                pattern="03[0-9]{9}"
+                                title="11-digit JazzCash number, e.g. 03001234567"
+                                maxLength={11}
+                                placeholder="03XX XXXXXXX"
+                                value={wallet.mobile}
+                                onChange={(e) => setWallet({ ...wallet, mobile: e.target.value.replace(/\D/g, "").slice(0, 11) })}
+                                className={inputSingle + " tabular-nums"}
+                              />
+                            </div>
+                            <div className="flex-[2]">
+                              <Label htmlFor="co-cnic">CNIC last 6</Label>
+                              <input
+                                id="co-cnic"
+                                required
+                                inputMode="numeric"
+                                pattern="[0-9]{6}"
+                                title="Last 6 digits of your CNIC"
+                                maxLength={6}
+                                placeholder="XXXXXX"
+                                value={wallet.cnic}
+                                onChange={(e) => setWallet({ ...wallet, cnic: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+                                className={inputSingle + " tabular-nums"}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="mt-7 flex h-12 w-full items-center justify-center gap-2 rounded-md bg-[#1a1a1a] text-[15px] font-semibold text-white shadow-[0_1px_2px_rgba(0,0,0,0.15)] transition hover:bg-black disabled:cursor-default disabled:bg-[#3a3a3f]"
+          >
+            {busy ? <Loader2 size={17} className="animate-spin" /> : <Lock size={15} />}
+            {payLabel()}
+          </button>
+
+          {(submitError || jazzCash.error) && (
+            <p role="alert" className="mt-3 rounded-md bg-[#fdf2f4] px-3 py-2.5 text-[13px] text-[#c01a3b]">
+              {submitError || jazzCash.error}
+            </p>
+          )}
+
+          <p className="mt-4 text-center text-[12px] leading-relaxed text-[#6b6b73]">
+            By completing your order you agree to our{" "}
+            <Link to="/terms-of-service" className="underline underline-offset-2 hover:text-[#1a1a1a]">Terms</Link>
+            {" "}and{" "}
+            <Link to="/privacy-policy" className="underline underline-offset-2 hover:text-[#1a1a1a]">Privacy Policy</Link>.
+          </p>
+
+          <div className="mt-10 flex items-center justify-center gap-1.5 border-t border-[#ececef] pt-5 text-[12px] text-[#a3a3a8]">
+            <ShieldCheck size={13} />
+            {paymentMethod === "jazzcash" ? "Payments secured by JazzCash — we never see your MPIN" : "Secure checkout"}
+          </div>
+        </form>
+      </main>
+    </div>
   );
 };
 

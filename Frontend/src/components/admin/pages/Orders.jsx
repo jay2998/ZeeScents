@@ -13,12 +13,14 @@ import { formatPrice } from "../../../utils/price";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
-  { value: "pending", label: "Pending" },
-  { value: "processing", label: "Processing" },
-  { value: "shipped", label: "Shipped" },
+  { value: "pending", label: "Unconfirmed" },
+  { value: "processing", label: "Unfulfilled (to ship)" },
+  { value: "shipped", label: "In transit" },
   { value: "delivered", label: "Delivered" },
   { value: "cancelled", label: "Cancelled" },
 ];
+
+const FULFILLMENT_LABEL = { pending: "Unconfirmed", processing: "Unfulfilled", shipped: "In transit" };
 
 const initialsOf = (name, email) => {
   const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
@@ -117,7 +119,12 @@ export const Orders = () => {
             { key: "placed_at", label: "Placed", render: (o) => <span className="text-zs-charcoal/65">{formatDate(o.placed_at)}</span> },
             { key: "items", label: "Items", render: (o) => <span className="tabular-nums">{o.items}</span> },
             { key: "payment_method", label: "Payment", render: (o) => <StatusBadge value={o.payment_method} /> },
-            { key: "status", label: "Status", render: (o) => <StatusBadge value={o.status} /> },
+            { key: "status", label: "Fulfillment", render: (o) => (
+              <div>
+                <StatusBadge value={FULFILLMENT_LABEL[o.status] || o.status} />
+                {o.tracking && ["shipped", "delivered"].includes(o.status) ? <p className="mt-1 font-mono text-[11px] text-zs-charcoal/50">{o.tracking}</p> : null}
+              </div>
+            ) },
             { key: "total_amount", label: "Total", render: (o) => <b>{formatPrice(o.total_amount)}</b>, className: "text-right" },
           ]}
         />

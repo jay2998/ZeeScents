@@ -30,6 +30,7 @@ const companyLinks = [
 const supportLinks = [
   { name: "FAQ", path: "/faq" },
   { name: "Shipping & Returns", path: "/shipping-returns" },
+  { name: "Start a Return", path: "/returns" },
   { name: "My Orders", path: "/orders" },
 ];
 

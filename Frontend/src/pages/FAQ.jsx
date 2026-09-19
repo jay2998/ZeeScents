@@ -42,15 +42,15 @@ const FAQ_SECTIONS = [
     items: [
       {
         q: "What is your return policy?",
-        a: "We offer easy, hassle-free returns within 30 days of delivery, provided the fragrance is unused and in its original, sealed packaging.",
+        a: "Unopened, sealed fragrances can be returned or exchanged for any reason within 30 days of delivery. Damaged, leaking or wrong items are always covered — just add a photo when you start the return.",
       },
       {
         q: "How do I start a return?",
-        a: "Contact us through the Contact page with your order number, and we'll arrange the return with you.",
+        a: "Go to the Returns page (linked in the footer and on your order), enter your order number and email, and choose the items. We'll email you the return address once it's approved, and you can follow every step from the link in that email.",
       },
       {
         q: "When will I get my refund?",
-        a: "Refunds are processed within 5–7 business days after we receive your returned item, back to your original payment method.",
+        a: "Once your parcel passes inspection we refund your JazzCash wallet, or — for cash on delivery orders — the JazzCash, Easypaisa or bank account you give us. It usually arrives within 5–7 business days. Prefer store credit? It's issued the moment we receive your return.",
       },
     ],
   },

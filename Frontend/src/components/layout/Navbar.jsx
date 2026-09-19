@@ -71,6 +71,7 @@ const whiteNavbarPages = [
   "/wishlist",
   "/faq",
   "/shipping-returns",
+  "/returns",
   "/orders",
   "/orders/:orderId",
   "/order-success/:orderId",

@@ -1,19 +1,12 @@
 import { useEffect, useState } from "react";
 import { X, Phone, Mail, MapPin, MessageCircle } from "lucide-react";
 import { StatusBadge } from "./ui/StatusBadge";
-import { Select } from "./ui/FormField";
-import { useToast } from "./ui/Toast";
-import { getOrderItems, updateOrderStatus } from "../api/adminService";
+import { getOrderItems, getOrderReturns } from "../api/adminService";
+import { FulfillmentPanel } from "./FulfillmentPanel";
+import { Link } from "react-router-dom";
 import { formatPrice } from "../../../utils/price";
 import { resolveImg } from "../../../utils/resolveImg";
 
-export const ORDER_STATUS_OPTIONS = [
-  { value: "pending", label: "Pending" },
-  { value: "processing", label: "Processing" },
-  { value: "shipped", label: "Shipped" },
-  { value: "delivered", label: "Delivered" },
-  { value: "cancelled", label: "Cancelled" },
-];
 
 // shipping_address may come back as an object or as a JSON string, depending
 // on how the backend stores it.
@@ -91,9 +84,17 @@ const NotProvided = () => <span className="italic text-zs-charcoal/40">Not provi
  *   parent can update its own list/state.
  */
 export const OrderDetailsDrawer = ({ order, onClose, onStatusChange }) => {
-  const { push } = useToast();
   const [items, setItems] = useState([]);
   const [itemsLoading, setItemsLoading] = useState(false);
+  const [returns, setReturns] = useState([]);
+  const orderId = order?.id;
+
+  useEffect(() => {
+    if (!orderId) return undefined;
+    let cancelled = false;
+    getOrderReturns(orderId).then((rows) => !cancelled && setReturns(rows || [])).catch(() => !cancelled && setReturns([]));
+    return () => { cancelled = true; };
+  }, [orderId]);
 
   useEffect(() => {
     if (!order) return undefined;
@@ -116,17 +117,6 @@ export const OrderDetailsDrawer = ({ order, onClose, onStatusChange }) => {
   if (!order) return null;
 
   const contact = getOrderContact(order);
-
-  const changeStatus = async (newStatus) => {
-    try {
-      await updateOrderStatus(order.id, newStatus);
-      onStatusChange?.(order, newStatus);
-      push(`Order #${order.id} marked ${newStatus}.`, "success");
-    } catch (err) {
-      // e.g. "A cancelled order can't be moved to processing."
-      push(err?.response?.data?.message || "Couldn't update order status.", "error");
-    }
-  };
 
   return (
     <div
@@ -196,12 +186,7 @@ export const OrderDetailsDrawer = ({ order, onClose, onStatusChange }) => {
           </div>
         </div>
 
-        <label className="mb-5 block text-sm">
-          <span className="mb-1.5 block font-medium text-zs-charcoal">Order status</span>
-          <Select value={order.status} onChange={(e) => changeStatus(e.target.value)}>
-            {ORDER_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </Select>
-        </label>
+        <FulfillmentPanel key={order.id} orderId={order.id} onChanged={(newStatus) => newStatus !== order.status && onStatusChange?.(order, newStatus)} />
 
         <h3 className="mb-2 text-sm font-medium text-zs-charcoal">Items</h3>
         {itemsLoading ? (
@@ -229,6 +214,20 @@ export const OrderDetailsDrawer = ({ order, onClose, onStatusChange }) => {
           <p className="rounded-xl border border-dashed border-zs-beigeLine p-4 text-center text-sm text-zs-charcoal/50">
             Line items unavailable.
           </p>
+        )}
+
+        {returns.length > 0 && (
+          <div className="mt-5">
+            <h3 className="mb-2 text-sm font-medium text-zs-charcoal">Returns</h3>
+            <div className="divide-y divide-zs-beigeLine rounded-xl border border-zs-beigeLine">
+              {returns.map((r) => (
+                <Link key={r.id} to="/adminDashboard/returns" onClick={onClose} className="flex items-center justify-between p-3.5 text-sm hover:bg-zs-beige/40">
+                  <span className="font-medium text-zs-charcoal">{r.rma}</span>
+                  <StatusBadge value={r.status} />
+                </Link>
+              ))}
+            </div>
+          </div>
         )}
 
         <div className="mt-5 flex items-center justify-between border-t border-zs-beigeLine pt-4 text-zs-charcoal">

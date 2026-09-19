@@ -50,6 +50,19 @@ export const config = {
     clientId: process.env.CLIENT_ID || process.env.GOOGLE_CLIENT_ID || "",
     clientSecret: process.env.CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || "",
   },
+  jazzCash: (() => {
+    const live = String(process.env.JAZZCASH_ENV || "sandbox").toLowerCase() === "production";
+    const host = live ? "https://payments.jazzcash.com.pk" : "https://sandbox.jazzcash.com.pk";
+    return {
+      merchantId: process.env.JAZZCASH_MERCHANT_ID || "",
+      password: process.env.JAZZCASH_PASSWORD || "",
+      integritySalt: process.env.JAZZCASH_INTEGRITY_SALT || "",
+      walletUrl: process.env.JAZZCASH_WALLET_URL || `${host}/ApplicationAPI/API/Payment/DoMWalletTransaction`,
+      inquiryUrl: process.env.JAZZCASH_INQUIRY_URL || `${host}/ApplicationAPI/API/PaymentInquiry/Inquire`,
+      refundUrl: process.env.JAZZCASH_REFUND_URL || `${host}/ApplicationAPI/API/Purchase/domwalletrefundtransaction`,
+      merchantMpin: process.env.JAZZCASH_MERCHANT_MPIN || "",
+    };
+  })(),
   mail: {
     host: process.env.SMTP_HOST || "",
     port: Number(process.env.SMTP_PORT || 465),

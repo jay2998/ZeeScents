@@ -1,6 +1,6 @@
 import { AdminLayout } from "./layout/AdminLayout";
 import {
-  Overview, Notifications, Products, Categories, Orders, Customers, Promotions, Reviews, Payments, Settings, WebsiteEditor
+  Overview, Notifications, Products, Categories, Orders, Customers, Promotions, Reviews, Payments, Returns, Settings, WebsiteEditor
 } from "./pages";
 
 /**
@@ -23,6 +23,7 @@ export const adminRouteChildren = [
   { path: "products", element: <Products /> },
   { path: "categories", element: <Categories /> },
   { path: "orders", element: <Orders /> },
+  { path: "returns", element: <Returns /> },
   { path: "customers", element: <Customers /> },
   { path: "promotions", element: <Promotions /> },
   { path: "reviews", element: <Reviews /> },

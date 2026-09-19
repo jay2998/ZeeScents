@@ -29,7 +29,7 @@ const MAX_IMAGES = 5;
 
 // images: [{ id, file?: File, url?: string (existing, from server), preview: string, isCover: boolean }]
 // video: null | { file?: File (new upload), url?: string (already saved), preview: string }
-const emptyForm = { name: "", category_name: "", description: "", specifications: "", video: null, price: "", discount_type: "", discount_value: "", stock: "", status: "draft", sku: "", images: [] };
+const emptyForm = { name: "", category_name: "", description: "", specifications: "", video: null, price: "", discount_type: "", discount_value: "", stock: "", status: "draft", sku: "", images: [], is_returnable: true };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -442,6 +442,19 @@ export const Products = () => {
                 </Select>
               </FormField>
             </div>
+
+            <label className="mb-4 flex items-start gap-3 rounded-2xl border border-zs-beigeLine p-4 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-zs-gold"
+                checked={modal.form.is_returnable !== false}
+                onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, is_returnable: e.target.checked } }))}
+              />
+              <span>
+                <span className="block font-medium text-zs-charcoal">Can be returned</span>
+                <span className="block text-xs text-zs-charcoal/55">Untick for final-sale items like testers or decants — customers won't be able to request a return.</span>
+              </span>
+            </label>
 
             <div className="grid grid-cols-3 gap-4 rounded-2xl border border-zs-beigeLine bg-zs-beige/30 p-4">
               <FormField label="Discount" htmlFor="p-discount-type" hint="Leave as “No discount” to sell at full price.">

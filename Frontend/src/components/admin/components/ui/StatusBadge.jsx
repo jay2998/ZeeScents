@@ -16,6 +16,19 @@ const STYLES = {
   paid: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   failed: "bg-red-50 text-red-700 ring-red-200",
   submitted: "bg-sky-50 text-sky-700 ring-sky-200",
+  partially_refunded: "bg-zinc-100 text-zinc-600 ring-zinc-200",
+  // fulfillment
+  unconfirmed: "bg-amber-50 text-amber-700 ring-amber-200",
+  unfulfilled: "bg-orange-50 text-orange-700 ring-orange-200",
+  in_transit: "bg-violet-50 text-violet-700 ring-violet-200",
+  // returns
+  requested: "bg-amber-50 text-amber-700 ring-amber-200",
+  shipped_back: "bg-violet-50 text-violet-700 ring-violet-200",
+  received: "bg-blue-50 text-blue-700 ring-blue-200",
+  completed: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  rejected: "bg-red-50 text-red-700 ring-red-200",
+  exchange: "bg-indigo-50 text-indigo-700 ring-indigo-200",
+  store_credit: "bg-zs-beige text-zs-charcoal ring-zs-beigeLine",
   // reviews
   approved: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   flagged: "bg-red-50 text-red-700 ring-red-200",
@@ -25,7 +38,6 @@ const STYLES = {
   // payment methods
   cod: "bg-zs-beige text-zs-charcoal ring-zs-beigeLine",
   jazzcash: "bg-orange-50 text-orange-700 ring-orange-200",
-  easypaisa: "bg-green-50 text-green-700 ring-green-200",
 };
 
 export const StatusBadge = ({ value }) => {

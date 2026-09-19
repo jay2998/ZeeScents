@@ -33,6 +33,12 @@ async function replaceGalleryImages(connection, productId, extraUrls) {
   await connection.query("INSERT INTO product_images (product_id, image_url, sort_order) VALUES ?", [values]);
 }
 
+// Only changed when the form sends it, so older clients leave it alone.
+async function setReturnable(connection, id, value) {
+  if (value === undefined || value === null || value === "") return;
+  await connection.query("UPDATE products SET is_returnable = ? WHERE id = ?", [value === true || value === "true" || value === "1", id]);
+}
+
 export class ProductService {
   static async getPublicProducts({ search, category, min_price, max_price, page, limit, sort }) {
     const pageNum = Math.max(1, parseInt(page) || 1);
@@ -132,6 +138,7 @@ export class ProductService {
         [name, slug, description || null, specifications || null, video_url || null, price, discount_type, discount_value, stock_quantity || 0, status || 'active', cover, category_id || null]
       );
       await replaceGalleryImages(connection, result.insertId, extra);
+      await setReturnable(connection, result.insertId, data.is_returnable);
 
       await connection.commit();
 
@@ -177,6 +184,7 @@ export class ProductService {
           [name, slug, description || null, specifications || null, video_url || null, price, discount_type, discount_value, stock_quantity, status, category_id || null, id]
         );
       }
+      await setReturnable(connection, id, data.is_returnable);
 
       await connection.commit();
 

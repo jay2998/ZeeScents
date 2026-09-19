@@ -1,8 +1,11 @@
 import { Link, useParams } from "react-router-dom";
-import { useSelector } from "react-redux";
+import { useEffect } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { fetchOrders } from "../features/orders/ordersThunks";
 import { ArrowUpRight, CheckCircle2, PackageCheck, Truck, ClipboardList, XCircle } from "lucide-react";
 import { formatPrice } from "../utils/price";
 import { OrderTimeline } from "../components/OrderTimeline";
+import OrderReturnsCard from "../components/OrderReturnsCard";
 import { LocationMap } from "../components/ui/expand-map";
 import PageHeader from "../components/layout/PageHeader";
 import { resolveImg } from "../utils/resolveImg";
@@ -55,6 +58,19 @@ const OrderDetail = () => {
     return null;
   });
   const storeInfo = useSelector((state) => state.site.storeInfo);
+  const ordersLoading = useSelector((state) => state.orders?.loading);
+  const isAuthenticated = useSelector((state) => state.auth?.isAuthenticated);
+  const dispatch = useDispatch();
+
+  // Opened straight from an email link, or revisited later: load the latest
+  // status and tracking rather than relying on a list fetched elsewhere.
+  useEffect(() => {
+    if (isAuthenticated) dispatch(fetchOrders());
+  }, [dispatch, isAuthenticated, orderId]);
+
+  if (!order && ordersLoading) {
+    return <section className="min-h-[70vh] bg-white" aria-busy="true" />;
+  }
 
   if (!order) {
     return (
@@ -84,7 +100,7 @@ const OrderDetail = () => {
   const timelineItems = STATUS_FLOW.map((stage, i) => {
     let status = "pending";
     if (!isCancelled) {
-      if (i < currentStageIndex) status = "completed";
+      if (i < currentStageIndex || normalizedStatus === "delivered") status = "completed";
       else if (i === currentStageIndex) status = "active";
     }
     return {
@@ -93,13 +109,37 @@ const OrderDetail = () => {
       description: stage.description,
       status,
       timestamp:
-        stage.key === "pending"
-          ? order.date
-          : stage.key === "delivered" && status !== "completed"
-            ? eta
-            : null,
+        {
+          pending: order.date,
+          processing: order.confirmed_at,
+          shipped: order.shipped_at,
+          delivered: order.delivered_at || (status !== "completed" ? eta : null),
+        }[stage.key] || null,
     };
   });
+
+  // Tracking from the shipment the store created when it handed the parcel
+  // to the courier.
+  const shipment = order.shipment;
+  const shippedStage = timelineItems.find((item) => item.id === "shipped");
+  if (shipment && shippedStage && ["shipped", "delivered"].includes(normalizedStatus)) {
+    const ownRider = shipment.courier === "Own delivery";
+    shippedStage.description = ownRider
+      ? "Your order is out with our own rider, who will call you before delivery."
+      : `Handed to ${shipment.courier}${shipment.tracking_number ? ` — tracking number ${shipment.tracking_number}` : ""}.`;
+    if (shipment.tracking_url) {
+      shippedStage.content = (
+        <a
+          href={shipment.tracking_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex w-fit items-center gap-1.5 rounded-full bg-black px-4 py-2 text-xs font-medium text-white"
+        >
+          <Truck size={13} /> Track your parcel <ArrowUpRight size={12} />
+        </a>
+      );
+    }
+  }
 
   // The journey starts at the store: the first step shows where the order
   // ships from, using the address set in admin → Settings → Store details.
@@ -197,6 +237,8 @@ const OrderDetail = () => {
           <OrderTimeline items={timelineItems} />
         </div>
 
+        {normalizedStatus === "delivered" && <OrderReturnsCard orderId={order.id} />}
+
         <div className="rounded-2xl bg-[#f8f8f8] p-6">
           <div className="flex flex-col gap-4 border-b border-black/10 pb-4">
             {order.items.map((item) => (
@@ -232,7 +274,7 @@ const OrderDetail = () => {
             <div>
               <p className="text-xs uppercase tracking-[0.15em] text-black/40">Payment</p>
               <p className="mt-2 text-sm capitalize text-black">
-                {order.paymentMethod === "cod" ? "Cash on Delivery" : "Credit Card"}
+                {{ cod: "Cash on Delivery", jazzcash: "JazzCash", exchange: "Exchange (no charge)" }[order.payment_method || order.paymentMethod] || "—"}
               </p>
               <p className="mt-4 text-xs uppercase tracking-[0.15em] text-black/40">Total</p>
               <p className="mt-2 text-base font-semibold text-black">{formatPrice(order.total)}</p>

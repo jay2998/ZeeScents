@@ -19,11 +19,19 @@ export const getPaymentAccountsRequest = async () => {
   return response.data.data;
 };
 
-export const submitPaymentProofRequest = async (orderId, { paymentToken, transactionId, receipt }) => {
-  const payload = new FormData();
-  payload.append("payment_token", paymentToken);
-  payload.append("transaction_id", transactionId);
-  if (receipt) payload.append("receipt", receipt);
-  const response = await apiClient.post(`/payments/${orderId}/submit-proof`, payload);
+// Waits while the customer approves the charge with their MPIN (up to ~100s).
+export const payWithJazzCashRequest = async (orderId, { paymentToken, mobile, cnic }) => {
+  const response = await apiClient.post(`/payments/${orderId}/jazzcash/pay`, {
+    payment_token: paymentToken,
+    mobile,
+    cnic,
+  });
+  return response.data.data;
+};
+
+export const jazzCashStatusRequest = async (orderId, paymentToken) => {
+  const response = await apiClient.get(`/payments/${orderId}/jazzcash/status`, {
+    params: { token: paymentToken },
+  });
   return response.data.data;
 };

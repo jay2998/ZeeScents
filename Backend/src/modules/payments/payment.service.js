@@ -1,46 +1,114 @@
 import pool from "../../config/db.js";
 import { withTransaction } from "../../utils/transaction.js";
+import { addOrderEvent } from "../../utils/orderEvents.js";
+import { CHARGE_TIMEOUT_MS, chargeWallet, inquire, jazzCashEnabled, newTxnRef, outcomeOf } from "./jazzcash.js";
+
+const STALE_AFTER_MS = 5 * 60 * 1000;
+const httpError = (message, status) => Object.assign(new Error(message), { status });
+
+// Records a final JazzCash answer. Only a charge still marked 'processing'
+// under this reference can be settled, so a late or repeated answer can't
+// overwrite a newer attempt.
+async function settleJazzCash(payment, txnRef, outcome, result) {
+  const message = String(result?.pp_ResponseMessage || "").slice(0, 255) || null;
+  if (outcome === "pending") return { status: "processing" };
+
+  return withTransaction(async (connection) => {
+    const [orders] = await connection.query("SELECT id, status FROM orders WHERE id = ? FOR UPDATE", [payment.order_id]);
+    const [update] = await connection.query(
+      outcome === "paid"
+        ? "UPDATE payments SET status = 'paid', transaction_id = ?, gateway_message = ?, verified_at = NOW() WHERE id = ? AND status = 'processing' AND gateway_reference = ?"
+        // A declined charge goes back to 'pending' so the customer can retry.
+        : "UPDATE payments SET status = 'pending', transaction_id = ?, gateway_message = ? WHERE id = ? AND status = 'processing' AND gateway_reference = ?",
+      [result?.pp_RetreivalReferenceNo || null, message, payment.id, txnRef]
+    );
+    if (update.affectedRows === 1 && outcome === "paid") {
+      await addOrderEvent(connection, payment.order_id, { actor: "system", type: "paid", message: "Payment received via JazzCash." });
+      if (orders[0]?.status === "pending") {
+        await connection.query("UPDATE orders SET status = 'processing', confirmed_at = NOW() WHERE id = ?", [payment.order_id]);
+        await addOrderEvent(connection, payment.order_id, { actor: "system", type: "confirmed", message: "Order confirmed — we're preparing it for shipping." });
+      }
+    }
+    return outcome === "paid"
+      ? { status: "paid" }
+      : { status: "failed", message: message || "JazzCash declined the payment. Please try again." };
+  });
+}
 
 export class PaymentService {
-  // Business's JazzCash/Easypaisa receiving account numbers, configured by
-  // the admin under Settings → Payment accounts (stored in store_settings).
-  static async getAccounts() {
-    const [rows] = await pool.query("SELECT setting_value FROM store_settings WHERE setting_key = 'payment'");
-    const raw = rows[0]?.setting_value;
-    const settings = typeof raw === "string" ? JSON.parse(raw) : raw || {};
-    const clean = (method) => ({
-      number: settings?.[method]?.number || "",
-      name: settings?.[method]?.name || "",
-    });
-    return { jazzcash: clean("jazzcash"), easypaisa: clean("easypaisa") };
+  static getAccounts() {
+    return { jazzcash: { online: jazzCashEnabled() } };
   }
 
-  static async submitProof(orderId, paymentToken, { transactionId, receiptPath }) {
-    if (!receiptPath)
-      throw Object.assign(new Error("Please upload a screenshot of your payment"), { status: 400 });
-    if (!paymentToken)
-      throw Object.assign(new Error("Payment session not found"), { status: 404 });
-
+  static async findGatewayPayment(orderId, paymentToken) {
+    if (!paymentToken) throw httpError("Payment session not found", 404);
     const [rows] = await pool.query(
-      "SELECT id, status, method FROM payments WHERE order_id = ? AND payment_token = ?",
+      "SELECT id, order_id, amount, method, status, gateway_reference, TIMESTAMPDIFF(SECOND, updated_at, NOW()) AS age_seconds FROM payments WHERE order_id = ? AND payment_token = ?",
       [orderId, paymentToken]
     );
     const payment = rows[0];
-    if (!payment) throw Object.assign(new Error("Payment session not found"), { status: 404 });
-    if (!["jazzcash", "easypaisa"].includes(payment.method))
-      throw Object.assign(new Error("This payment method does not require transfer proof"), { status: 400 });
-    if (payment.status !== "pending")
-      throw Object.assign(new Error("Proof has already been submitted for this order"), { status: 400 });
+    if (!payment || payment.method !== "jazzcash") throw httpError("Payment session not found", 404);
+    return payment;
+  }
 
-    // Compare-and-set: only a still-pending payment can take the proof, so
-    // two quick submissions can't both be accepted (or overwrite each other).
-    const [update] = await pool.query(
-      "UPDATE payments SET status = 'submitted', transaction_id = ?, receipt_path = ?, submitted_at = NOW() WHERE id = ? AND status = 'pending'",
-      [transactionId?.trim() || null, receiptPath, payment.id]
+  // Sends a charge to the customer's JazzCash wallet; they approve it by
+  // entering their MPIN on their phone, and JazzCash answers this request.
+  static async payWithJazzCash(orderId, paymentToken, { mobile, cnic }) {
+    if (!jazzCashEnabled()) throw httpError("JazzCash payments are not available right now", 503);
+    const cleanMobile = String(mobile || "").replace(/\D/g, "").replace(/^92/, "0");
+    const cleanCnic = String(cnic || "").replace(/\D/g, "");
+    if (!/^03\d{9}$/.test(cleanMobile)) throw httpError("Enter your JazzCash number as 03XXXXXXXXX", 400);
+    if (!/^\d{6}$/.test(cleanCnic)) throw httpError("Enter the last 6 digits of your CNIC", 400);
+
+    const payment = await PaymentService.findGatewayPayment(orderId, paymentToken);
+    if (payment.status === "paid") return { status: "paid" };
+    if (payment.status === "processing") throw httpError("A payment is already waiting for approval on your phone", 409);
+    if (payment.status !== "pending") throw httpError("This order can no longer be paid", 409);
+
+    const txnRef = newTxnRef(payment.order_id);
+    // Claim the payment (compare-and-set) so two clicks can't send two charges.
+    const [claim] = await pool.query(
+      `UPDATE payments p JOIN orders o ON o.id = p.order_id
+       SET p.status = 'processing', p.gateway_reference = ?, p.gateway_message = NULL
+       WHERE p.id = ? AND p.status = 'pending' AND o.status = 'pending'`,
+      [txnRef, payment.id]
     );
-    if (update.affectedRows !== 1)
-      throw Object.assign(new Error("Proof has already been submitted for this order"), { status: 409 });
-    return { status: "submitted" };
+    if (claim.affectedRows !== 1) throw httpError("This order can no longer be paid", 409);
+
+    let result;
+    try {
+      result = await chargeWallet({ txnRef, amount: payment.amount, orderId: payment.order_id, mobile: cleanMobile, cnic: cleanCnic });
+    } catch (error) {
+      // No answer (timeout / network): the charge may still go through, so
+      // leave it 'processing' and let the status check ask JazzCash.
+      console.error("[jazzcash] charge request failed:", error.message);
+      return { status: "processing" };
+    }
+    return settleJazzCash(payment, txnRef, outcomeOf(result), result);
+  }
+
+  // Polled by the checkout page while a charge awaits the customer's MPIN.
+  static async jazzCashStatus(orderId, paymentToken) {
+    const payment = await PaymentService.findGatewayPayment(orderId, paymentToken);
+    if (payment.status === "paid") return { status: "paid" };
+    if (payment.status !== "processing") return { status: payment.status === "pending" ? "pending" : "failed" };
+    // The charge request itself may still be waiting on the customer's MPIN;
+    // let it settle the payment rather than racing it with an inquiry.
+    if (payment.age_seconds * 1000 < CHARGE_TIMEOUT_MS) return { status: "processing" };
+
+    let result;
+    try {
+      result = await inquire(payment.gateway_reference);
+    } catch (error) {
+      console.error("[jazzcash] status inquiry failed:", error.message);
+      return { status: "processing" };
+    }
+    let outcome = outcomeOf(result, { inquiry: true });
+    // JazzCash's MPIN prompt expires within about a minute; a charge still
+    // unconfirmed long after that never went through, so free the order for
+    // another attempt.
+    if (outcome === "pending" && payment.age_seconds * 1000 > STALE_AFTER_MS) outcome = "failed";
+    return settleJazzCash(payment, payment.gateway_reference, outcome, result);
   }
 
   static async adminVerify(paymentId, approve) {
@@ -72,7 +140,7 @@ export class PaymentService {
 
   static async adminList() {
     const [payments] = await pool.query(
-      `SELECT p.id, p.order_id, p.amount, p.method, p.status, p.transaction_id, p.receipt_path,
+      `SELECT p.id, p.order_id, p.amount, p.method, p.status, p.transaction_id, p.receipt_path, p.gateway_reference, p.gateway_message,
               p.submitted_at, p.verified_at, p.created_at, o.email
        FROM payments p JOIN orders o ON o.id = p.order_id ORDER BY p.created_at DESC`
     );
