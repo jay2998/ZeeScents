@@ -20,7 +20,13 @@ const IMAGE_POSITION_OPTIONS = [
   { value: "left center", label: "Left" },
   { value: "right center", label: "Right" },
 ];
-const IMAGE_KEYS = new Set(["image", "image_url", "background_image", "banner_image"]);
+const IMAGE_KEYS = new Set([
+  "image",
+  "image_url",
+  "background_image",
+  "banner_image",
+  "hero_image"
+]);
 const LONG_TEXT_KEYS = new Set(["content", "description", "text", "subtext", "subtitle", "banner_text"]);
 const ALIGN_KEYS = new Set(["textAlign", "align", "alignment"]);
 const POSITION_KEYS = new Set(["imagePosition", "backgroundPosition"]);
@@ -107,22 +113,28 @@ export const WebsiteEditor = () => {
   };
 
   const loadPages = async () => {
-    try {
-      setLoading(true);
-      const data = await getCmsPages();
-      setPages(data);
-      if (data.length > 0) {
-        setSelectedPage(data[0]);
-        if (data[0].sections.length > 0) {
-          selectSection(data[0].sections[0]);
-        }
+  try {
+    setLoading(true);
+
+    const data = await getCmsPages();
+
+    console.log("CMS Backend Response:", data);
+
+    setPages(data);
+
+    if (data.length > 0) {
+      setSelectedPage(data[0]);
+
+      if (data[0].sections.length > 0) {
+        selectSection(data[0].sections[0]);
       }
-    } catch (err) {
-      push("Failed to load CMS pages.", "error");
-    } finally {
-      setLoading(false);
     }
-  };
+  } catch (err) {
+    push("Failed to load CMS pages.", "error");
+  } finally {
+    setLoading(false);
+  }
+};
 
   const handlePageSelect = (page) => {
     setSelectedPage(page);

@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { fetchProductBySlug } from "../features/products/productsThunks";
 import { openLogin } from "../store/slice/Uislice";
-import { formatPrice } from "../utils/price";
+import { formatPrice, getDiscountInfo } from "../utils/price";
 import { useShipping } from "../utils/shipping";
 import { isSoldOut, maxQuantity, stockOf, useProductActions } from "../hooks/useProductActions";
 import FramedImage from "../components/ui/FramedImage";
@@ -421,9 +421,18 @@ const ProductDetails = ({ breadcrumbBase = "/shops" }) => {
 
             {/* Pricing + stock */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-black/10 pb-5">
-              <span className="text-2xl font-semibold tabular-nums text-black">
-                {formatPrice(product.price)}
-              </span>
+              {(() => {
+                const { original, final, hasDiscount, percent } = getDiscountInfo(product);
+                return hasDiscount ? (
+                  <span className="flex items-baseline gap-3">
+                    <span className="text-2xl font-semibold tabular-nums text-black">{formatPrice(final)}</span>
+                    <span className="text-base text-black/35 line-through">{formatPrice(original)}</span>
+                    <span className="rounded-full bg-zs-danger/10 px-2.5 py-0.5 text-xs font-semibold text-zs-danger">-{percent}% off</span>
+                  </span>
+                ) : (
+                  <span className="text-2xl font-semibold tabular-nums text-black">{formatPrice(original)}</span>
+                );
+              })()}
               <span className="flex items-center gap-2 text-sm text-black/65">
                 <span
                   aria-hidden="true"

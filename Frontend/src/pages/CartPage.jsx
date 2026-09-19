@@ -158,6 +158,13 @@ const CartPage = () => {
                           Color: {item.color}
                         </p>
                       )}
+
+                      {item.has_discount && (
+                        <p className="mt-1 flex items-center gap-1.5 text-xs tabular-nums">
+                          <span className="text-black/50">{formatPrice(item.price)} each</span>
+                          <span className="text-black/30 line-through">{formatPrice(item.original_price)}</span>
+                        </p>
+                      )}
                     </div>
 
                     {/* Remove */}

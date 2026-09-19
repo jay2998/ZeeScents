@@ -9,6 +9,7 @@ import { useAdminResource } from "../hooks/useAdminResource";
 import { getOverview } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
 import { resolveImg } from "../../../utils/resolveImg";
+import { OrdersTrendChart } from "../components/charts/OrdersTrendChart";
 
 export const Overview = () => {
   const navigate = useNavigate();
@@ -16,8 +17,6 @@ export const Overview = () => {
   const orders = data?.orders || [];
   const revenue = orders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
   const trend = data?.salesTrend || [];
-  const trendValues = trend.map((point) => Number(point.revenue || 0));
-  const maxTrend = Math.max(...trendValues, 1);
   const topProducts = data?.topProducts || [];
 
   return (
@@ -44,23 +43,14 @@ export const Overview = () => {
         <section className="rounded-3xl border border-zs-beigeLine bg-white p-6 shadow-sm lg:col-span-3">
           <div className="mb-6 flex items-center justify-between">
             <div>
-              <h2 className="zs-display text-lg font-bold text-zs-charcoal">Sales trend</h2>
-              <p className="text-xs text-zs-charcoal/45">Last 30 days</p>
+              <h2 className="zs-display text-lg font-bold text-zs-charcoal">Orders trend</h2>
+              <p className="text-xs text-zs-charcoal/45">Orders placed per day — last 30 days</p>
             </div>
           </div>
-          {!loading && trend.length === 0 ? (
-            <p className="flex h-44 items-center justify-center text-sm text-zs-charcoal/40">No sales in this period yet.</p>
+          {loading ? (
+            <div className="flex h-44 items-center justify-center text-sm text-zs-charcoal/40">Loading…</div>
           ) : (
-            <div className="flex h-44 items-end gap-2.5">
-              {trend.map((point, i) => (
-                <div
-                  key={point.date || i}
-                  title={`${point.date}: ${formatPrice(point.revenue)} (${point.orders} orders)`}
-                  className="flex-1 rounded-t-xl bg-zs-primary/85 transition-all hover:bg-zs-primary"
-                  style={{ height: `${(Number(point.revenue || 0) / maxTrend) * 100}%` }}
-                />
-              ))}
-            </div>
+            <OrdersTrendChart trend={trend} />
           )}
         </section>
 

@@ -3,7 +3,17 @@ import apiClient from "../../../api/apiClient";
 const data = async (request) => (await request).data?.data;
 const slugify = (value) => String(value || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 const productStatus = (product) => product.status === "draft" || product.status === "archived" ? product.status : Number(product.stock_quantity) === 0 ? "out_of_stock" : Number(product.stock_quantity) <= 5 ? "low_stock" : "active";
-const mapProduct = (product) => ({ ...product, stock: Number(product.stock_quantity), status: productStatus(product), sku: product.slug });
+const mapProduct = (product) => ({
+  ...product,
+  stock: Number(product.stock_quantity),
+  status: productStatus(product),
+  sku: product.slug,
+  discount_type: product.discount_type || "",
+  discount_value: product.discount_value != null ? String(product.discount_value) : "",
+  final_price: product.final_price != null ? Number(product.final_price) : Number(product.price),
+  has_discount: !!product.has_discount,
+  discount_percent: Number(product.discount_percent || 0),
+});
 const mapPromotion = (promo) => ({ ...promo, type: promo.discount_type, value: Number(promo.discount_value), usage: Number(promo.used_count), status: promo.is_active ? "active" : "inactive", expires_at: promo.expires_at ? String(promo.expires_at).slice(0, 10) : "—" });
 
 export async function getOverview() {
@@ -45,6 +55,10 @@ export async function saveProduct(product, { onProgress } = {}) {
   if (product.video?.file instanceof File) payload.append("video", product.video.file);
   else if (product.video?.url) payload.append("video_url", product.video.url);
   payload.append("price", Number(product.price));
+  // Explicit empty string clears an existing discount — the backend treats
+  // a missing/empty discount_type as "no discount" either way.
+  payload.append("discount_type", product.discount_type || "");
+  payload.append("discount_value", product.discount_type && product.discount_value !== "" && product.discount_value != null ? Number(product.discount_value) : "");
   payload.append("stock_quantity", Number(product.stock));
   payload.append("status", product.status === "draft" ? "draft" : product.status === "archived" ? "archived" : "active");
   if (category?.id) payload.append("category_id", category.id);

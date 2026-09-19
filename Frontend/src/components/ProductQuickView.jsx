@@ -5,7 +5,7 @@ import { ArrowRight, ChevronLeft, ChevronRight, Heart, Minus, Plus, X } from "lu
 import FramedImage from "./ui/FramedImage";
 import ProductVideo from "./ui/ProductVideo";
 import { getProductMedia } from "../utils/productMedia";
-import { formatPrice } from "../utils/price";
+import { formatPrice, getDiscountInfo } from "../utils/price";
 import { useShipping } from "../utils/shipping";
 import { isSoldOut, maxQuantity, stockOf, useProductActions } from "../hooks/useProductActions";
 
@@ -203,7 +203,18 @@ const QuickViewPanel = ({ product, onClose }) => {
           <h2 id="quick-view-title" className="mt-1.5 pr-10 text-2xl font-medium leading-tight tracking-tight text-balance text-black sm:text-[28px]">
             {product.name}
           </h2>
-          <p className="mt-3 text-xl font-semibold tabular-nums text-black">{formatPrice(product.price)}</p>
+          {(() => {
+            const { original, final, hasDiscount, percent } = getDiscountInfo(product);
+            return hasDiscount ? (
+              <p className="mt-3 flex items-baseline gap-2.5">
+                <span className="text-xl font-semibold tabular-nums text-black">{formatPrice(final)}</span>
+                <span className="text-sm text-black/35 line-through">{formatPrice(original)}</span>
+                <span className="rounded-full bg-zs-danger/10 px-2 py-0.5 text-[11px] font-semibold text-zs-danger">-{percent}%</span>
+              </p>
+            ) : (
+              <p className="mt-3 text-xl font-semibold tabular-nums text-black">{formatPrice(original)}</p>
+            );
+          })()}
 
           {product.description && (
             <p className="mt-5 line-clamp-3 max-w-[60ch] text-sm leading-6 text-black/65">{product.description}</p>

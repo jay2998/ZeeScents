@@ -14,6 +14,7 @@ const About = () => {
   const story = getCmsSection(pages, "about", "story") || {};
   const partners = getCmsSection(pages, "about", "partners") || {};
 
+  console.log()
   return (
     <div>
       <HeroSection

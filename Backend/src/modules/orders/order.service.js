@@ -3,6 +3,7 @@ import crypto from "crypto";
 import { sendOrderConfirmationEmail } from "../../utils/email.js";
 import { CartService } from "../cart/cart.service.js";
 import { withTransaction } from "../../utils/transaction.js";
+import { computeFinalPrice } from "../../utils/discount.js";
 
 const sha256 = (value) => crypto.createHash("sha256").update(String(value)).digest("hex");
 
@@ -136,12 +137,15 @@ export class OrderService {
         if (lines.length === 0) throw Object.assign(new Error("Your bag is empty"), { status: 400 });
 
         const [products] = await connection.query(
-          "SELECT id, name, price, stock_quantity, status FROM products WHERE id IN (?) ORDER BY id FOR UPDATE",
+          "SELECT id, name, image_url, price, discount_type, discount_value, stock_quantity, status FROM products WHERE id IN (?) ORDER BY id FOR UPDATE",
           [lines.map((line) => line.product_id)]
         );
         const productById = new Map(products.map((product) => [product.id, product]));
 
-        // 3) Validate against the locked, committed values.
+        // 3) Validate against the locked, committed values. The price
+        //    charged is always the live, server-computed discounted price —
+        //    never trusted from the client/cart snapshot — so a discount
+        //    the admin just changed takes effect on the very next checkout.
         const items = [];
         let subtotal = 0;
         for (const line of lines) {
@@ -155,8 +159,9 @@ export class OrderService {
               : `"${product.name}" just sold out`;
             throw Object.assign(new Error(message), { status: 409 });
           }
-          items.push({ product_id: product.id, quantity: line.quantity, price: product.price });
-          subtotal += parseFloat(product.price) * line.quantity;
+          const unitPrice = computeFinalPrice(product.price, product.discount_type, product.discount_value);
+          items.push({ product_id: product.id, name: product.name, image_url: product.image_url, quantity: line.quantity, price: unitPrice });
+          subtotal += unitPrice * line.quantity;
         }
 
         const taxAmount = 0;
@@ -234,6 +239,7 @@ export class OrderService {
           orderId,
           payment: { id: paymentResult.insertId, method: payment_method, token: paymentToken },
           summary: { subtotal, tax: taxAmount, shipping: shippingCost, discount: discountAmount, total: totalAmount, promo: appliedPromo },
+          items: items.map((item) => ({ name: item.name, image_url: item.image_url, quantity: item.quantity, price: item.price })),
         };
 
         // 6) Record the outcome against the key, in the same transaction.
@@ -254,7 +260,13 @@ export class OrderService {
       throw error;
     }
 
-    sendOrderConfirmationEmail(result.email, result.orderId, result.totalAmount);
+    sendOrderConfirmationEmail(result.email, {
+      orderId: result.orderId,
+      items: result.items,
+      summary: result.summary,
+      address: shipping_address,
+      paymentMethod: payment_method,
+    });
     void pruneIdempotencyKeys();
 
     const { email: _email, totalAmount: _total, ...response } = result;

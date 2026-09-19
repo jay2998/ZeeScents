@@ -1,4 +1,5 @@
 import pool from "../../config/db.js";
+import { withDiscount, withDiscountList, normalizeDiscountInput } from "../../utils/discount.js";
 
 // Attaches an `images` array to each product: [cover (products.image_url),
 // ...extra gallery images from product_images, in sort order]. Kept as a
@@ -16,10 +17,10 @@ async function attachImages(products) {
     if (!byProduct.has(img.product_id)) byProduct.set(img.product_id, []);
     byProduct.get(img.product_id).push(img.image_url);
   }
-  return products.map((p) => ({
+  return withDiscountList(products.map((p) => ({
     ...p,
     images: [p.image_url, ...(byProduct.get(p.id) || [])].filter(Boolean),
-  }));
+  })));
 }
 
 // Replaces a product's extra gallery images (everything after the cover)
@@ -120,14 +121,15 @@ export class ProductService {
   static async createProduct(data) {
     const { name, slug, description, specifications, video_url, price, stock_quantity, status, category_id, imageUrls = [] } = data;
     const [cover = null, ...extra] = imageUrls;
+    const { discount_type, discount_value } = normalizeDiscountInput(data);
 
     const connection = await pool.getConnection();
     try {
       await connection.beginTransaction();
 
       const [result] = await connection.query(
-        "INSERT INTO products (name, slug, description, specifications, video_url, price, stock_quantity, status, image_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [name, slug, description || null, specifications || null, video_url || null, price, stock_quantity || 0, status || 'active', cover, category_id || null]
+        "INSERT INTO products (name, slug, description, specifications, video_url, price, discount_type, discount_value, stock_quantity, status, image_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [name, slug, description || null, specifications || null, video_url || null, price, discount_type, discount_value, stock_quantity || 0, status || 'active', cover, category_id || null]
       );
       await replaceGalleryImages(connection, result.insertId, extra);
 
@@ -150,6 +152,7 @@ export class ProductService {
 
   static async updateProduct(id, data) {
     const { name, slug, description, specifications, video_url, price, stock_quantity, status, category_id, imageUrls } = data;
+    const { discount_type, discount_value } = normalizeDiscountInput(data);
     // imageUrls is only sent when the client actually touched the images —
     // an empty/absent list means "leave the current cover and gallery
     // alone" rather than wiping them out, so any caller that only updates
@@ -164,14 +167,14 @@ export class ProductService {
 
       if (touchingImages) {
         await connection.query(
-          "UPDATE products SET name=?, slug=?, description=?, specifications=?, video_url=?, price=?, stock_quantity=?, status=?, image_url=?, category_id=? WHERE id=?",
-          [name, slug, description || null, specifications || null, video_url || null, price, stock_quantity, status, cover, category_id || null, id]
+          "UPDATE products SET name=?, slug=?, description=?, specifications=?, video_url=?, price=?, discount_type=?, discount_value=?, stock_quantity=?, status=?, image_url=?, category_id=? WHERE id=?",
+          [name, slug, description || null, specifications || null, video_url || null, price, discount_type, discount_value, stock_quantity, status, cover, category_id || null, id]
         );
         await replaceGalleryImages(connection, id, extra);
       } else {
         await connection.query(
-          "UPDATE products SET name=?, slug=?, description=?, specifications=?, video_url=?, price=?, stock_quantity=?, status=?, category_id=? WHERE id=?",
-          [name, slug, description || null, specifications || null, video_url || null, price, stock_quantity, status, category_id || null, id]
+          "UPDATE products SET name=?, slug=?, description=?, specifications=?, video_url=?, price=?, discount_type=?, discount_value=?, stock_quantity=?, status=?, category_id=? WHERE id=?",
+          [name, slug, description || null, specifications || null, video_url || null, price, discount_type, discount_value, stock_quantity, status, category_id || null, id]
         );
       }
 

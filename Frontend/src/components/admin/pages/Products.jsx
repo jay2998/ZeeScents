@@ -28,7 +28,7 @@ const MAX_IMAGES = 5;
 
 // images: [{ id, file?: File, url?: string (existing, from server), preview: string, isCover: boolean }]
 // video: null | { file?: File (new upload), url?: string (already saved), preview: string }
-const emptyForm = { name: "", category_name: "", description: "", specifications: "", video: null, price: "", stock: "", status: "draft", sku: "", images: [] };
+const emptyForm = { name: "", category_name: "", description: "", specifications: "", video: null, price: "", discount_type: "", discount_value: "", stock: "", status: "draft", sku: "", images: [] };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -81,6 +81,8 @@ export const Products = () => {
       form: {
         ...product,
         price: String(product.price),
+        discount_type: product.discount_type || "",
+        discount_value: product.discount_value != null ? String(product.discount_value) : "",
         stock: String(product.stock),
         images: existingImages,
         video: product.video_url ? { url: product.video_url, preview: resolveImg(product.video_url) } : null,
@@ -235,7 +237,15 @@ export const Products = () => {
             { key: "category_name", label: "Category", render: (p) => <span className="text-zs-charcoal/70">{p.category_name}</span> },
             { key: "stock", label: "Stock", render: (p) => <span className="tabular-nums text-zs-charcoal/70">{p.stock}</span> },
             { key: "status", label: "Status", render: (p) => <StatusBadge value={p.status} /> },
-            { key: "price", label: "Price", render: (p) => <span className="font-medium tabular-nums">{formatPrice(p.price)}</span>, className: "text-right" },
+            { key: "price", label: "Price", render: (p) => p.has_discount ? (
+                <span className="flex flex-col items-end tabular-nums leading-tight">
+                  <span className="font-medium">{formatPrice(p.final_price)}</span>
+                  <span className="flex items-center gap-1 text-[11px] text-zs-charcoal/40">
+                    <span className="line-through">{formatPrice(p.price)}</span>
+                    <span className="font-semibold text-zs-danger">-{p.discount_percent}%</span>
+                  </span>
+                </span>
+              ) : <span className="font-medium tabular-nums">{formatPrice(p.price)}</span>, className: "text-right" },
             {
               key: "actions",
               label: "",
@@ -384,6 +394,52 @@ export const Products = () => {
                   <option value="low_stock">Low stock</option>
                   <option value="out_of_stock">Out of stock</option>
                 </Select>
+              </FormField>
+            </div>
+
+            <div className="grid grid-cols-3 gap-4 rounded-xl border border-zs-beigeLine bg-zs-beige/20 p-4">
+              <FormField label="Discount" htmlFor="p-discount-type" hint="Leave as “No discount” to sell at full price.">
+                <Select
+                  id="p-discount-type"
+                  value={modal.form.discount_type || ""}
+                  onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, discount_type: e.target.value, discount_value: e.target.value ? m.form.discount_value : "" } }))}
+                >
+                  <option value="">No discount</option>
+                  <option value="percentage">Percentage off</option>
+                  <option value="fixed">Fixed amount off</option>
+                </Select>
+              </FormField>
+              <FormField
+                label={modal.form.discount_type === "fixed" ? "Amount off (PKR)" : "Percent off (%)"}
+                htmlFor="p-discount-value"
+              >
+                <TextInput
+                  id="p-discount-value"
+                  type="number"
+                  min="0"
+                  max={modal.form.discount_type === "percentage" ? "100" : undefined}
+                  step="0.01"
+                  disabled={!modal.form.discount_type}
+                  value={modal.form.discount_value || ""}
+                  onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, discount_value: e.target.value } }))}
+                />
+              </FormField>
+              <FormField label="Price after discount">
+                <div className="flex h-10 items-center px-1 text-sm font-medium tabular-nums text-zs-charcoal">
+                  {(() => {
+                    const price = Number(modal.form.price) || 0;
+                    const value = Number(modal.form.discount_value) || 0;
+                    if (!modal.form.discount_type || !value) return <span className="text-zs-charcoal/40">{formatPrice(price)}</span>;
+                    const raw = modal.form.discount_type === "percentage" ? price - (price * value) / 100 : price - value;
+                    const final = Math.min(price, Math.max(0, raw));
+                    return (
+                      <span className="flex items-center gap-2">
+                        <span>{formatPrice(final)}</span>
+                        <span className="text-xs text-zs-charcoal/40 line-through">{formatPrice(price)}</span>
+                      </span>
+                    );
+                  })()}
+                </div>
               </FormField>
             </div>
           </form>

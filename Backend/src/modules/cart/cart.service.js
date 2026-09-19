@@ -1,5 +1,6 @@
 import pool from "../../config/db.js";
 import { withTransaction } from "../../utils/transaction.js";
+import { computeFinalPrice } from "../../utils/discount.js";
 
 export class CartService {
   // Get-or-create is a single atomic upsert: a first visit fires several
@@ -36,12 +37,19 @@ export class CartService {
 
   static async getCartItems(cartId) {
     const [items] = await pool.query(`
-      SELECT ci.id, ci.quantity, p.id as product_id, p.name, p.slug, p.price, p.image_url, p.stock_quantity
+      SELECT ci.id, ci.quantity, p.id as product_id, p.name, p.slug, p.price, p.discount_type, p.discount_value, p.image_url, p.stock_quantity
       FROM cart_items ci
       JOIN products p ON ci.product_id = p.id
       WHERE ci.cart_id = ?
     `, [cartId]);
-    return items;
+    // `price` becomes the price the customer actually pays (discount
+    // applied) — the same number checkout will charge — with the original
+    // kept as `original_price` so the UI can show a struck-through price.
+    return items.map((item) => {
+      const original = Number(item.price);
+      const price = computeFinalPrice(original, item.discount_type, item.discount_value);
+      return { ...item, original_price: original, price, has_discount: price < original };
+    });
   }
 
   // Adding to the bag is one atomic upsert, then a check of the resulting

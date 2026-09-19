@@ -31,17 +31,101 @@ const renderEmail = ({ title, previewText, bodyHtml }) => `<!doctype html>
 const button = (href, label) => `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:30px 0;"><tr><td style="border-radius:8px;background:#90EE90;"><a href="${escapeHtml(href)}" style="display:inline-block;padding:13px 22px;color:#17301b;font-size:16px;font-weight:700;text-decoration:none;">${escapeHtml(label)}</a></td></tr></table>`;
 const codeBox = (code) => `<div style="margin:0 0 32px;padding:22px 16px;border:1.5px dashed #55a85b;border-radius:12px;background:#f2fff2;color:#235b27;font-size:29px;font-weight:700;letter-spacing:6px;line-height:1;text-align:center;">${escapeHtml(code)}</div>`;
 
+// Absolute image URL for a product's saved image, so it renders correctly
+// inside an email client (which can't resolve a relative /uploads path).
+const resolveEmailImage = (imageUrl) => {
+  if (!imageUrl) return "";
+  if (/^https?:\/\//i.test(imageUrl)) return imageUrl;
+  return `${config.backendUrl.replace(/\/$/, "")}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
+};
+
+const money = (amount) => `PKR ${Number(amount || 0).toLocaleString()}`;
+
+// One row per ordered item: thumbnail, name × qty, line total.
+const orderItemRow = (item) => {
+  const image = resolveEmailImage(item.image_url);
+  const lineTotal = Number(item.price || 0) * Number(item.quantity || 0);
+  return `<tr>
+    <td style="padding:14px 0;border-bottom:1px solid #eef1e9;" width="64">
+      ${image
+        ? `<img src="${escapeHtml(image)}" width="56" height="56" alt="" style="display:block;border-radius:10px;object-fit:cover;background:#f2f4ee;" />`
+        : `<div style="width:56px;height:56px;border-radius:10px;background:#f2f4ee;"></div>`}
+    </td>
+    <td style="padding:14px 0 14px 14px;border-bottom:1px solid #eef1e9;vertical-align:top;">
+      <p style="margin:0;font-size:15px;font-weight:600;color:#172033;">${escapeHtml(item.name || "Item")}</p>
+      <p style="margin:4px 0 0;font-size:13px;color:#6c7480;">Qty ${Number(item.quantity || 0)} &times; ${money(item.price)}</p>
+    </td>
+    <td style="padding:14px 0;border-bottom:1px solid #eef1e9;vertical-align:top;text-align:right;">
+      <span style="font-size:15px;font-weight:700;color:#172033;">${money(lineTotal)}</span>
+    </td>
+  </tr>`;
+};
+
+// One row in the price-breakdown table (subtotal/discount/shipping/total).
+const summaryRow = (label, value, { bold = false, accent = false } = {}) => `<tr>
+  <td style="padding:${bold ? "12px 0 0" : "5px 0"};font-size:${bold ? "16px" : "14px"};font-weight:${bold ? "700" : "500"};color:${accent ? "#2e7d32" : bold ? "#172033" : "#6c7480"};">${escapeHtml(label)}</td>
+  <td style="padding:${bold ? "12px 0 0" : "5px 0"};font-size:${bold ? "16px" : "14px"};font-weight:${bold ? "700" : "500"};color:${accent ? "#2e7d32" : bold ? "#172033" : "#172033"};text-align:right;">${escapeHtml(value)}</td>
+</tr>`;
+
+const formatAddress = (address) => {
+  if (!address || typeof address !== "object") return "";
+  const { fullName, street, city, postalCode, country } = address;
+  return [fullName, street, [city, postalCode].filter(Boolean).join(" "), country].filter(Boolean).map(escapeHtml).join("<br/>");
+};
+
 export const verifyEmailConfiguration = async () => getTransporter().verify();
 
-export const sendOrderConfirmationEmail = async (email, orderId, total) => {
+export const sendOrderConfirmationEmail = async (email, order, legacyTotal) => {
+  // Back-compat: still accepts the old (email, orderId, total) call shape,
+  // just without the item/address details a richer email needs.
+  const {
+    orderId,
+    items = [],
+    summary = {},
+    address = null,
+    paymentMethod = "cod",
+  } = typeof order === "object" && order !== null ? order : { orderId: order, summary: { total: legacyTotal } };
+  const total = summary.total;
+
   try {
-    const order = escapeHtml(orderId);
+    const orderIdSafe = escapeHtml(orderId);
     const amount = Number(total || 0).toLocaleString();
+
+    const itemsHtml = items.length
+      ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 20px;">${items.map(orderItemRow).join("")}</table>`
+      : "";
+
+    const summaryHtml = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 28px;">
+      ${summary.subtotal != null ? summaryRow("Subtotal", money(summary.subtotal)) : ""}
+      ${summary.discount ? summaryRow("Discount" + (summary.promo ? ` (${summary.promo})` : ""), `-${money(summary.discount)}`, { accent: true }) : ""}
+      ${summary.shipping != null ? summaryRow("Shipping", summary.shipping ? money(summary.shipping) : "Free") : ""}
+      ${summaryRow("Total", money(total), { bold: true })}
+    </table>`;
+
+    const addressHtml = address
+      ? `<div style="margin:0 0 28px;padding:18px 20px;border-radius:12px;background:#f7faf5;">
+          <p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6c7480;">Shipping to</p>
+          <p style="margin:0;font-size:14px;line-height:1.6;color:#172033;">${formatAddress(address)}</p>
+        </div>`
+      : "";
+
+    const paymentLabel = paymentMethod === "jazzcash" ? "JazzCash" : paymentMethod === "easypaisa" ? "Easypaisa" : "Cash on Delivery";
+
+    const bodyHtml = `
+      <p style="margin:0 0 6px;">Thank you for your order!</p>
+      <p style="margin:0 0 28px;">Your order <strong>#${orderIdSafe}</strong> for <strong>${money(total)}</strong> has been confirmed. We&rsquo;ll keep you updated as it moves through delivery.</p>
+      ${itemsHtml}
+      ${summaryHtml}
+      ${addressHtml}
+      <p style="margin:0;font-size:13px;color:#6c7480;">Payment method: <strong style="color:#172033;">${escapeHtml(paymentLabel)}</strong></p>
+    `;
+
     return await sendMail({
       to: email,
-      subject: "Order Confirmation - ZeeScents",
-      text: `Thank you for your order! Your order #${orderId} for PKR ${amount} has been confirmed.`,
-      html: renderEmail({ title: "Order Confirmed", previewText: `Your ZeeScents order #${orderId} is confirmed.`, bodyHtml: `<p style="margin:0 0 24px;">Thank you for your order!</p><p style="margin:0;">Your order <strong>#${order}</strong> for <strong>PKR ${amount}</strong> has been confirmed. We&rsquo;ll keep you updated as it moves through delivery.</p>` }),
+      subject: `Order Confirmation #${orderId} - ZeeScents`,
+      text: `Thank you for your order! Your order #${orderId} for PKR ${amount} has been confirmed.` +
+        (items.length ? `\n\nItems:\n${items.map((i) => `- ${i.name} x${i.quantity} - PKR ${Number(i.price * i.quantity).toLocaleString()}`).join("\n")}` : ""),
+      html: renderEmail({ title: "Order Confirmed", previewText: `Your ZeeScents order #${orderId} is confirmed.`, bodyHtml }),
     });
   } catch (error) { console.error("Order email error:", error.message); return null; }
 };

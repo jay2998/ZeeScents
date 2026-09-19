@@ -2,7 +2,7 @@ import { useCallback, useState } from "react";
 import { Link } from "react-router-dom";
 import { Eye, Heart } from "lucide-react";
 import { resolveImg } from "../utils/resolveImg";
-import { formatPrice } from "../utils/price";
+import { formatPrice, getDiscountInfo } from "../utils/price";
 import { isSoldOut, useProductActions } from "../hooks/useProductActions";
 import ProductQuickView from "./ProductQuickView";
 import FramedImage from "./ui/FramedImage";
@@ -23,6 +23,7 @@ const SampleProduct = (product) => {
   const [cover, hoverImage] = images;
   const soldOut = isSoldOut(product);
   const href = `/shop/${product.slug}`;
+  const { original, final, hasDiscount, percent } = getDiscountInfo(product);
 
   return (
     <article className="group flex w-full flex-col gap-3">
@@ -45,6 +46,11 @@ const SampleProduct = (product) => {
         {soldOut && (
           <span className="absolute left-3 top-3 rounded-full bg-white px-3 py-1 text-[11px] font-medium uppercase tracking-[0.12em] text-black shadow-sm">
             Sold out
+          </span>
+        )}
+        {!soldOut && hasDiscount && (
+          <span className="absolute left-3 top-3 rounded-full bg-zs-danger px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-white shadow-sm">
+            -{percent}%
           </span>
         )}
 
@@ -73,7 +79,14 @@ const SampleProduct = (product) => {
         <Link to={href} className="line-clamp-2 text-[15px] font-medium leading-snug text-black decoration-black/30 underline-offset-4 hover:underline sm:text-base">
           {name}
         </Link>
-        <p className="text-sm font-medium tabular-nums text-black/70 sm:text-[15px]">{formatPrice(product.price)}</p>
+        {hasDiscount ? (
+          <p className="flex items-baseline gap-2 text-sm font-medium tabular-nums sm:text-[15px]">
+            <span className="text-black/70">{formatPrice(final)}</span>
+            <span className="text-xs text-black/35 line-through">{formatPrice(original)}</span>
+          </p>
+        ) : (
+          <p className="text-sm font-medium tabular-nums text-black/70 sm:text-[15px]">{formatPrice(original)}</p>
+        )}
       </div>
 
       <ProductQuickView product={product} open={open} onClose={close} />

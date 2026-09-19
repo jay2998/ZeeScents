@@ -126,7 +126,10 @@ const CartSidebar = ({ isOpen, onClose }) => {
                               <Trash2 size={16} />
                             </button>
                           </div>
-                          <p className="mt-0.5 text-xs tabular-nums text-black/45">{formatPrice(item.price)} each</p>
+                          <p className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-black/45">
+                            <span>{formatPrice(item.price)} each</span>
+                            {item.has_discount && <span className="line-through text-black/30">{formatPrice(item.original_price)}</span>}
+                          </p>
                           <div className="mt-auto flex items-center justify-between pt-2">
                             <div className="flex items-center rounded-full border border-black/10">
                               <button

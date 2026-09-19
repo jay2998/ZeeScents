@@ -63,6 +63,10 @@ const Checkout = () => {
   const [proofSubmitting, setProofSubmitting] = useState(false);
   const [proofError, setProofError] = useState("");
 
+  // Shown after "Place Order" is clicked, before the order is actually
+  // submitted — lets the customer double-check items, address and total.
+  const [showPreview, setShowPreview] = useState(false);
+
   // Promo
   const [appliedPromo, setAppliedPromo] = useState(
     location.state?.appliedPromo || null
@@ -132,9 +136,18 @@ const Checkout = () => {
     }
   };
 
-  const placeOrder = async (event) => {
+  // Step 1: the form's submit just opens the review preview — nothing is
+  // sent to the server yet. Native HTML5 "required" validation still runs
+  // before this fires, so the preview only opens once the form is valid.
+  const openPreview = (event) => {
     event.preventDefault();
+    setSubmitError("");
+    setShowPreview(true);
+  };
 
+  // Step 2: the customer confirms in the preview — this is what actually
+  // places the order.
+  const confirmOrder = async () => {
     setSubmitting(true);
     setSubmitError("");
 
@@ -161,6 +174,8 @@ const Checkout = () => {
         })
       ).unwrap();
 
+      setShowPreview(false);
+
       if (paymentMethod === "cod") {
         navigate("/order-success/" + result.orderId);
         return;
@@ -176,6 +191,7 @@ const Checkout = () => {
       // This checkout already produced an order (e.g. the first response was
       // lost) — take the shopper to it rather than showing an error.
       if (error?.orderId) {
+        setShowPreview(false);
         navigate("/order-success/" + error.orderId);
         return;
       }
@@ -410,7 +426,7 @@ const Checkout = () => {
 
         {/* MAIN CHECKOUT FORM */}
         <form
-          onSubmit={placeOrder}
+          onSubmit={openPreview}
           className="flex flex-col gap-10 lg:flex-row"
         >
           <div className="flex flex-1 flex-col gap-8">
@@ -550,10 +566,18 @@ const Checkout = () => {
                     />
 
                     <div className="flex flex-1 items-center justify-between">
-                      <p className="text-sm">
-                        {item.name || item.title} ×{" "}
-                        {item.quantity}
-                      </p>
+                      <div>
+                        <p className="text-sm">
+                          {item.name || item.title} ×{" "}
+                          {item.quantity}
+                        </p>
+                        {item.has_discount && (
+                          <p className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-black/45">
+                            <span>{formatPrice(item.price)} each</span>
+                            <span className="text-black/30 line-through">{formatPrice(item.original_price)}</span>
+                          </p>
+                        )}
+                      </div>
 
                       <b className="text-sm">
                         {formatPrice(
@@ -634,31 +658,149 @@ const Checkout = () => {
                 </div>
               </div>
 
-              {/* MAIN FORM SUBMIT */}
+              {/* MAIN FORM SUBMIT — opens the review preview; the order is
+                  only actually placed when the customer confirms there. */}
               <button
                 type="submit"
                 disabled={submitting}
                 className="w-full rounded-xl bg-black py-3.5 text-sm font-medium text-white disabled:opacity-60"
               >
-                {submitting
-                  ? "Placing order..."
-                  : paymentMethod === "cod"
-                    ? "Place Order"
-                    : "Continue to Payment Details"}
+                {paymentMethod === "cod"
+                  ? "Place Order"
+                  : "Continue to Payment Details"}
               </button>
-
-              {submitError && (
-                <p
-                  role="alert"
-                  className="text-center text-xs text-red-600"
-                >
-                  {submitError}
-                </p>
-              )}
             </div>
           </aside>
         </form>
       </div>
+
+      {showPreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="order-preview-title"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+          onClick={() => !submitting && setShowPreview(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[90vh] w-full flex-col rounded-t-2xl bg-white sm:max-w-lg sm:rounded-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-black/10 px-6 py-5">
+              <h2 id="order-preview-title" className="text-lg font-semibold">
+                Review your order
+              </h2>
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setShowPreview(false)}
+                disabled={submitting}
+                className="text-black/40 transition hover:text-black disabled:opacity-40"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-6 py-5">
+              <p className="mb-3 text-xs font-semibold uppercase tracking-[.12em] text-black/40">
+                {items.length} {items.length === 1 ? "item" : "items"}
+              </p>
+
+              <div className="flex flex-col gap-4">
+                {items.map((item) => (
+                  <div key={item.id} className="flex gap-3">
+                    <FramedImage
+                      src={resolveImg(item.image_url || item.image)}
+                      alt={item.name || item.title}
+                      depth={false}
+                      className="h-16 w-14 shrink-0 rounded-lg bg-[#ededed]"
+                    />
+                    <div className="flex flex-1 items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-medium">{item.name || item.title}</p>
+                        <p className="mt-0.5 text-xs text-black/50">Qty: {item.quantity}</p>
+                        {item.has_discount && (
+                          <p className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-black/45">
+                            <span>{formatPrice(item.price)} each</span>
+                            <span className="text-black/30 line-through">{formatPrice(item.original_price)}</span>
+                          </p>
+                        )}
+                      </div>
+                      <b className="shrink-0 text-sm tabular-nums">{formatPrice(item.price * item.quantity)}</b>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="mt-6 flex flex-col gap-3 border-t border-black/10 pt-5 text-sm">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[.12em] text-black/40">Contact</p>
+                  <p className="mt-1 text-black/80">{contact.email}</p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[.12em] text-black/40">Shipping to</p>
+                  <p className="mt-1 text-black/80">
+                    {address.fullName}, {address.street}, {address.city}
+                    {address.postalCode ? ` ${address.postalCode}` : ""}, {address.country}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[.12em] text-black/40">Payment method</p>
+                  <p className="mt-1 text-black/80">
+                    {paymentMethod === "cod" ? "Cash on Delivery" : paymentMethod === "jazzcash" ? "JazzCash" : "Easypaisa"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-6 flex flex-col gap-2 border-t border-black/10 pt-4 text-sm">
+                <div className="flex justify-between text-black/70">
+                  <span>Subtotal</span>
+                  <span>{formatPrice(subtotal)}</span>
+                </div>
+                {appliedPromo && (
+                  <div className="flex justify-between text-[#8a7148]">
+                    <span>Discount</span>
+                    <span>-{formatPrice(discount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-black/70">
+                  <span>Standard shipping</span>
+                  <span>{shippingCost === 0 ? "Free" : formatPrice(shippingCost)}</span>
+                </div>
+                <div className="mt-2 flex justify-between border-t border-black/10 pt-3 text-base font-semibold">
+                  <span>Total</span>
+                  <span>{formatPrice(total)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 border-t border-black/10 px-6 py-5 sm:flex-row-reverse">
+              <button
+                type="button"
+                onClick={confirmOrder}
+                disabled={submitting}
+                className="w-full rounded-xl bg-black py-3.5 text-sm font-medium text-white disabled:opacity-60 sm:flex-1"
+              >
+                {submitting ? "Placing order..." : "Confirm & place order"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPreview(false)}
+                disabled={submitting}
+                className="w-full rounded-xl border border-black/10 py-3.5 text-sm font-medium text-black/70 hover:bg-black/5 disabled:opacity-60 sm:flex-1"
+              >
+                Edit order
+              </button>
+            </div>
+
+            {submitError && (
+              <p role="alert" className="px-6 pb-4 text-center text-xs text-red-600">
+                {submitError}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 };
