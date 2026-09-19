@@ -1,6 +1,7 @@
 import { useMemo, useState, useRef } from "react";
-import { Plus, Pencil, Trash2, Image as ImageIcon, X, UploadCloud, Star } from "lucide-react";
+import { Plus, Pencil, Trash2, Image as ImageIcon, X, UploadCloud, Star, Package, CheckCircle2, AlertTriangle, PackageX } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
+import { StatCard } from "../components/ui/StatCard";
 import { DataTable } from "../components/ui/DataTable";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { SearchInput } from "../components/ui/SearchInput";
@@ -32,6 +33,10 @@ const emptyForm = { name: "", category_name: "", description: "", specifications
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
+const FormHeading = ({ children }) => (
+  <h3 className="border-b border-zs-beigeLine pb-2 text-xs font-semibold uppercase tracking-wider text-zs-charcoal/45">{children}</h3>
+);
+
 export const Products = () => {
   const { data: products, loading, error, reload, setData } = useAdminResource(getProducts, []);
   const { data: categories } = useAdminResource(getCategories, []);
@@ -54,6 +59,13 @@ export const Products = () => {
       return matchesQuery && matchesStatus;
     });
   }, [products, query, status]);
+
+  // Real catalog counts, so the cards always agree with the table.
+  const counts = useMemo(() => {
+    const list = products || [];
+    const by = (s) => list.filter((p) => p.status === s).length;
+    return { total: list.length, active: by("active"), low: by("low_stock"), out: by("out_of_stock") };
+  }, [products]);
 
   // Focus the name field exactly once, when the modal transitions from closed -> open.
   // Deliberately NOT re-run on every keystroke/re-render — that was the cause of focus
@@ -197,12 +209,30 @@ export const Products = () => {
         }
       />
 
-      <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-zs-beigeLine bg-zs-beige/30 p-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Products" value={loading ? "—" : counts.total} icon={Package} tone="gold" />
+        <StatCard label="Active" value={loading ? "—" : counts.active} icon={CheckCircle2} tone="gold" />
+        <StatCard label="Low stock" value={loading ? "—" : counts.low} icon={AlertTriangle} tone="gold" />
+        <StatCard label="Out of stock" value={loading ? "—" : counts.out} icon={PackageX} tone="gold" />
+      </div>
+
+      <section className="mt-8">
+      <div className="mb-4 flex items-center gap-3.5">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zs-gold/15 text-zs-gold">
+          <Package size={18} strokeWidth={1.75} />
+        </span>
+        <div>
+          <h2 className="zs-display text-base font-semibold leading-tight text-zs-charcoal">Catalog</h2>
+          <p className="mt-1 text-sm leading-snug text-zs-charcoal/55">Search, edit and manage every fragrance you sell.</p>
+        </div>
+      </div>
+
+      <div className="mb-4 flex flex-col gap-3 rounded-3xl border border-zs-beigeLine bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <SearchInput value={query} onChange={setQuery} placeholder="Search by name or SKU…" label="Search products" />
         <FilterSelect label="Filter by status" value={status} onChange={setStatus} options={STATUS_OPTIONS} />
       </div>
 
-      <div className="overflow-hidden rounded-2xl border border-zs-beigeLine bg-[var(--zs-white)] shadow-zs">
+      <div>
         <DataTable
           loading={loading}
           error={error}
@@ -252,10 +282,10 @@ export const Products = () => {
               className: "text-right",
               render: (p) => (
                 <div className="flex justify-end gap-1.5">
-                  <button aria-label={`Edit ${p.name}`} onClick={() => openEdit(p)} className="rounded-lg p-2 text-zs-charcoal/55 transition-colors hover:bg-zs-gold/10 hover:text-zs-gold">
+                  <button aria-label={`Edit ${p.name}`} onClick={() => openEdit(p)} className="rounded-xl p-2 text-zs-charcoal/55 transition-colors hover:bg-zs-gold/10 hover:text-zs-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-zs-gold">
                     <Pencil size={15} />
                   </button>
-                  <button aria-label={`Delete ${p.name}`} onClick={() => setPendingDelete(p)} className="rounded-lg p-2 text-zs-charcoal/55 transition-colors hover:bg-red-50 hover:text-zs-danger">
+                  <button aria-label={`Delete ${p.name}`} onClick={() => setPendingDelete(p)} className="rounded-xl p-2 text-zs-charcoal/55 transition-colors hover:bg-red-50 hover:text-zs-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-zs-danger">
                     <Trash2 size={15} />
                   </button>
                 </div>
@@ -264,6 +294,15 @@ export const Products = () => {
           ]}
         />
       </div>
+
+      {!loading && !error && filtered.length > 0 && (
+        <div className="mt-3 flex items-center justify-between rounded-3xl border border-zs-beigeLine bg-white px-6 py-4 text-sm shadow-sm">
+          <span className="text-zs-charcoal/60">
+            Showing {filtered.length} of {counts.total} product{counts.total === 1 ? "" : "s"}
+          </span>
+        </div>
+      )}
+      </section>
 
       <Modal
         open={!!modal}
@@ -286,6 +325,7 @@ export const Products = () => {
       >
         {modal && (
           <form id="product-form" onSubmit={submit} className="flex flex-col gap-5">
+            <FormHeading>Media</FormHeading>
             {/* Image gallery — up to 5 images, click a thumbnail to set it as the cover/display image */}
             <div className="flex flex-col gap-2">
               <label className="text-sm font-medium text-zs-charcoal">
@@ -296,6 +336,10 @@ export const Products = () => {
                   <div
                     key={img.id}
                     onClick={() => setCover(img.id)}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={img.isCover ? "Cover image" : "Set as cover image"}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setCover(img.id); } }}
                     className={`group relative h-20 w-20 shrink-0 cursor-pointer overflow-hidden rounded-xl border-2 transition-colors ${
                       img.isCover ? "border-zs-gold" : "border-zs-beigeLine hover:border-zs-gold/50"
                     }`}
@@ -351,6 +395,7 @@ export const Products = () => {
               uploadProgress={uploadProgress}
             />
 
+            <FormHeading>Details</FormHeading>
             <FormField label="Product name" htmlFor="p-name" required>
               <TextInput
                 ref={nameInputRef}
@@ -380,6 +425,7 @@ export const Products = () => {
               <TextArea id="p-specifications" rows={4} value={modal.form.specifications || ""} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, specifications: e.target.value } }))} />
             </FormField>
 
+            <FormHeading>Pricing &amp; stock</FormHeading>
             <div className="grid grid-cols-3 gap-4">
               <FormField label="Price (PKR)" htmlFor="p-price" required>
                 <TextInput id="p-price" type="number" min="0" required value={modal.form.price} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, price: e.target.value } }))} />
@@ -397,7 +443,7 @@ export const Products = () => {
               </FormField>
             </div>
 
-            <div className="grid grid-cols-3 gap-4 rounded-xl border border-zs-beigeLine bg-zs-beige/20 p-4">
+            <div className="grid grid-cols-3 gap-4 rounded-2xl border border-zs-beigeLine bg-zs-beige/30 p-4">
               <FormField label="Discount" htmlFor="p-discount-type" hint="Leave as “No discount” to sell at full price.">
                 <Select
                   id="p-discount-type"

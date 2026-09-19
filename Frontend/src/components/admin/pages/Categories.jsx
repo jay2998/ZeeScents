@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { Plus, Pencil, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Plus, Pencil, Trash2, Tags, Package, PackageOpen, Trophy } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
+import { StatCard } from "../components/ui/StatCard";
 import { DataTable } from "../components/ui/DataTable";
 import { Button } from "../components/ui/Button";
 import { Modal } from "../components/ui/Modal";
@@ -18,6 +19,19 @@ export const Categories = () => {
   const [modal, setModal] = useState(null);
   const [saving, setSaving] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
+
+  // Real numbers from the categories below, so the cards match the table.
+  const summary = useMemo(() => {
+    const list = categories || [];
+    const count = (c) => Number(c.product_count || 0);
+    const top = list.reduce((best, c) => (count(c) > (best ? count(best) : 0) ? c : best), null);
+    return {
+      total: list.length,
+      products: list.reduce((sum, c) => sum + count(c), 0),
+      empty: list.filter((c) => count(c) === 0).length,
+      top: top ? top.name : "—",
+    };
+  }, [categories]);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -54,27 +68,75 @@ export const Categories = () => {
       <PageHeader
         title="Categories"
         description="Group your fragrances so customers can browse with intent."
-        actions={<Button icon={Plus} onClick={() => setModal({ mode: "create", form: emptyForm })}>Add category</Button>}
+        actions={<Button variant="gold" icon={Plus} onClick={() => setModal({ mode: "create", form: emptyForm })}>Add category</Button>}
       />
 
-      <DataTable
-        loading={loading} error={error} onRetry={reload} rows={categories || []}
-        emptyTitle="No categories yet" emptyDescription="Create your first category to start organizing products."
-        columns={[
-          { key: "name", label: "Category", render: (c) => <span className="font-medium text-zs-charcoal">{c.name}</span> },
-          { key: "slug", label: "Slug", render: (c) => <span className="text-zs-charcoal/55">{c.slug}</span> },
-          { key: "description", label: "Description", render: (c) => <span className="line-clamp-2 text-zs-charcoal/65">{c.description || "—"}</span> },
-          { key: "product_count", label: "Products", className: "text-right", render: (c) => <span className="tabular-nums">{c.product_count || 0}</span> },
-          { key: "actions", label: "", className: "text-right", render: (c) => <div className="flex justify-end gap-1"><button aria-label={`Edit ${c.name}`} onClick={() => setModal({ mode: "edit", form: c })} className="rounded-lg p-2 hover:bg-zs-gold/10 hover:text-zs-gold"><Pencil size={15}/></button><button aria-label={`Delete ${c.name}`} onClick={() => setPendingDelete(c)} className="rounded-lg p-2 hover:bg-red-50 hover:text-zs-danger"><Trash2 size={15}/></button></div> },
-        ]}
-      />
+      <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Categories" value={loading ? "—" : summary.total} icon={Tags} tone="gold" />
+        <StatCard label="Products grouped" value={loading ? "—" : summary.products} icon={Package} tone="gold" />
+        <StatCard label="Empty categories" value={loading ? "—" : summary.empty} icon={PackageOpen} tone="gold" />
+        <StatCard label="Largest category" value={loading ? "—" : <span className="block truncate text-2xl">{summary.top}</span>} icon={Trophy} tone="gold" />
+      </div>
+
+      <section className="mt-8">
+        <div className="mb-4 flex items-center gap-3.5">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-zs-gold/15 text-zs-gold">
+            <Tags size={18} strokeWidth={1.75} />
+          </span>
+          <div>
+            <h2 className="zs-display text-base font-semibold leading-tight text-zs-charcoal">All categories</h2>
+            <p className="mt-1 text-sm leading-snug text-zs-charcoal/55">Create, rename and remove the groups your products belong to.</p>
+          </div>
+        </div>
+
+        <DataTable
+          loading={loading} error={error} onRetry={reload} rows={categories || []}
+          emptyTitle="No categories yet" emptyDescription="Create your first category to start organizing products."
+          columns={[
+            { key: "name", label: "Category", render: (c) => <span className="font-medium text-zs-charcoal">{c.name}</span> },
+            { key: "slug", label: "Slug", render: (c) => <span className="font-mono text-xs text-zs-charcoal/55">{c.slug}</span> },
+            { key: "description", label: "Description", render: (c) => <span className="line-clamp-2 text-zs-charcoal/65">{c.description || "—"}</span> },
+            { key: "product_count", label: "Products", className: "text-right", render: (c) => <span className="tabular-nums">{c.product_count || 0}</span> },
+            {
+              key: "actions", label: "", className: "text-right",
+              render: (c) => (
+                <div className="flex justify-end gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={`Edit ${c.name}`}
+                    onClick={() => setModal({ mode: "edit", form: c })}
+                    className="rounded-xl p-2 text-zs-charcoal/55 transition-colors hover:bg-zs-gold/10 hover:text-zs-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-zs-gold"
+                  >
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Delete ${c.name}`}
+                    onClick={() => setPendingDelete(c)}
+                    className="rounded-xl p-2 text-zs-charcoal/55 transition-colors hover:bg-red-50 hover:text-zs-danger focus-visible:outline focus-visible:outline-2 focus-visible:outline-zs-danger"
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ),
+            },
+          ]}
+        />
+
+        {!loading && !error && (categories || []).length > 0 && (
+          <div className="mt-3 flex items-center justify-between rounded-3xl border border-zs-beigeLine bg-white px-6 py-4 text-sm shadow-sm">
+            <span className="text-zs-charcoal/60">{summary.total} categor{summary.total === 1 ? "y" : "ies"}</span>
+            <span className="font-medium text-zs-charcoal">Products grouped: <b className="zs-display">{summary.products}</b></span>
+          </div>
+        )}
+      </section>
 
       <Modal
         open={!!modal}
         onClose={() => setModal(null)}
         title={modal?.mode === "create" ? "Add category" : "Edit category"}
         size="sm"
-        footer={<><Button variant="ghost" onClick={() => setModal(null)}>Cancel</Button><Button form="category-form" type="submit" disabled={saving}>{saving ? "Saving…" : "Save category"}</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setModal(null)}>Cancel</Button><Button variant="gold" form="category-form" type="submit" loading={saving}>{saving ? "Saving…" : "Save category"}</Button></>}
       >
         {modal && (
           <form id="category-form" onSubmit={submit}>
@@ -82,7 +144,7 @@ export const Categories = () => {
               <TextInput data-autofocus id="c-name" required value={modal.form.name} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, name: e.target.value } }))} />
             </FormField>
             <FormField label="Description" htmlFor="c-desc">
-              <TextArea id="c-desc" value={modal.form.description} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, description: e.target.value } }))} />
+              <TextArea id="c-desc" value={modal.form.description || ""} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, description: e.target.value } }))} />
             </FormField>
           </form>
         )}

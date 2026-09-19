@@ -1,5 +1,8 @@
-import { ChevronsLeft, ChevronsRight, X, Flame } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, X } from "lucide-react";
 import { SidebarNav } from "./SidebarNav";
+import logo from "../../../assets/logo.png";
+
+const LOGO_SRC = logo;
 
 export const DesktopSidebar = ({ collapsed, onToggle }) => (
   <aside
@@ -10,9 +13,7 @@ export const DesktopSidebar = ({ collapsed, onToggle }) => (
     }
   >
     <div className={"flex items-center gap-2.5 px-5 py-6 " + (collapsed ? "justify-center" : "")}>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-zs-primary text-white">
-        <Flame size={17} strokeWidth={2.25} />
-      </span>
+      <img src={LOGO_SRC} alt="ZeeScents logo" className="h-9 w-9 shrink-0 rounded-xl object-contain invert" />
       {!collapsed && (
         <div className="leading-tight">
           <p className="zs-display text-[15px] font-bold text-zs-charcoal">ZeeScents</p>
@@ -24,9 +25,10 @@ export const DesktopSidebar = ({ collapsed, onToggle }) => (
     <SidebarNav collapsed={collapsed} />
 
     <button
+      type="button"
       onClick={onToggle}
       aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-      className="mx-4 mb-5 flex items-center justify-center gap-2 rounded-xl border border-zs-beigeLine py-2.5 text-xs font-medium text-zs-charcoal/55 hover:bg-zs-beige hover:text-zs-charcoal"
+      className="mx-4 mb-5 flex items-center justify-center gap-2 rounded-xl border border-zs-beigeLine py-2.5 text-xs font-semibold text-zs-charcoal/55 transition-colors hover:border-zs-gold/40 hover:bg-zs-gold/5 hover:text-zs-gold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zs-gold"
     >
       {collapsed ? <ChevronsRight size={16} /> : <><ChevronsLeft size={16} /> Collapse</>}
     </button>
@@ -39,17 +41,20 @@ export const MobileDrawer = ({ open, onClose }) => {
     <div className="fixed inset-0 z-50 flex md:hidden">
       <div className="absolute inset-0 bg-zs-charcoal/50" onClick={onClose} />
       <div className="relative flex h-full w-72 max-w-[80%] flex-col bg-white shadow-xl">
-        <div className="flex items-center justify-between px-5 py-6">
+        <div className="flex items-center justify-between border-b border-zs-beigeLine px-5 py-6">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-zs-primary text-white">
-              <Flame size={17} strokeWidth={2.25} />
-            </span>
-            <div>
+            <img src={LOGO_SRC} alt="ZeeScents logo" className="h-9 w-9 shrink-0 rounded-xl object-contain invert" />
+            <div className="leading-tight">
               <p className="zs-display text-[15px] font-bold text-zs-charcoal">ZeeScents</p>
               <p className="text-[11px] text-zs-charcoal/45">Admin workspace</p>
             </div>
           </div>
-          <button aria-label="Close menu" onClick={onClose} className="rounded-full p-1.5 text-zs-charcoal/60 hover:bg-zs-beige hover:text-zs-charcoal">
+          <button
+            type="button"
+            aria-label="Close menu"
+            onClick={onClose}
+            className="rounded-full p-1.5 text-zs-charcoal/60 transition-colors hover:bg-zs-beige hover:text-zs-charcoal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zs-gold"
+          >
             <X size={18} />
           </button>
         </div>

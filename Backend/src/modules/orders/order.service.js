@@ -7,6 +7,15 @@ import { computeFinalPrice } from "../../utils/discount.js";
 
 const sha256 = (value) => crypto.createHash("sha256").update(String(value)).digest("hex");
 
+// Accepts "0300 1234567", "+92 300 1234567", "92-300-1234567" … and returns
+// digits only (keeping a leading "+"), or null if it can't be a phone number.
+const normalizePhone = (value) => {
+  const raw = String(value || "").trim();
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length < 10 || digits.length > 15) return null;
+  return (raw.startsWith("+") ? "+" : "") + digits;
+};
+
 // Allowed order status changes. Anything else is refused.
 const ORDER_TRANSITIONS = {
   pending: ["processing", "shipped", "delivered", "cancelled"],
@@ -100,6 +109,12 @@ export class OrderService {
     if (!guestToken || guestToken.length > 100) throw Object.assign(new Error("A guest cart token is required"), { status: 400 });
     if (!shipping_address || typeof shipping_address !== "object") throw Object.assign(new Error("Shipping address is required"), { status: 400 });
     if (!["cod", "jazzcash", "easypaisa"].includes(payment_method)) throw Object.assign(new Error("Choose JazzCash, Easypaisa, or cash on delivery"), { status: 400 });
+
+    // The store needs a number to reach the customer about delivery. It is
+    // saved in its own column (for the admin panel) and inside the address.
+    const phone = normalizePhone(shipping_address.phone);
+    if (!phone) throw Object.assign(new Error("A valid phone number is required so we can reach you about your order"), { status: 400 });
+    shipping_address = { ...shipping_address, phone };
 
     const idempotency = idempotencyKey
       ? {
@@ -216,9 +231,9 @@ export class OrderService {
         }
 
         const [orderRes] = await connection.query(
-          `INSERT INTO orders (user_id, email, total_amount, subtotal, tax_amount, shipping_cost, discount_amount, promo_code, status, shipping_address)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
-          [userId || null, normalizedEmail, totalAmount, subtotal, taxAmount, shippingCost, discountAmount, appliedPromo, JSON.stringify(shipping_address)]
+          `INSERT INTO orders (user_id, email, phone, total_amount, subtotal, tax_amount, shipping_cost, discount_amount, promo_code, status, shipping_address)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+          [userId || null, normalizedEmail, phone, totalAmount, subtotal, taxAmount, shippingCost, discountAmount, appliedPromo, JSON.stringify(shipping_address)]
         );
         const orderId = orderRes.insertId;
 
@@ -335,8 +350,10 @@ export class OrderService {
   static async adminList() {
     const [orders] = await pool.query(`
       SELECT o.*, COALESCE(o.email, u.email) AS email, u.first_name, u.last_name,
+             COALESCE(o.phone, MAX(cp.phone)) AS phone,
              COUNT(oi.id) AS item_count, MAX(p.method) AS payment_method
       FROM orders o LEFT JOIN users u ON o.user_id = u.id
+      LEFT JOIN customer_profiles cp ON cp.user_id = o.user_id
       LEFT JOIN order_items oi ON oi.order_id = o.id
       LEFT JOIN payments p ON p.order_id = o.id
       GROUP BY o.id ORDER BY o.created_at DESC

@@ -33,6 +33,7 @@ const Checkout = () => {
 
   const [address, setAddress] = useState({
     fullName: "",
+    phone: "",
     street: "",
     city: "",
     postalCode: "",
@@ -382,9 +383,13 @@ const Checkout = () => {
     );
   }
 
-  const field = (name, placeholder, span = "") => (
+  const field = (name, placeholder, span = "", type = "text") => (
     <input
       required
+      type={type}
+      inputMode={type === "tel" ? "tel" : undefined}
+      autoComplete={type === "tel" ? "tel" : undefined}
+      minLength={type === "tel" ? 10 : undefined}
       name={name}
       placeholder={placeholder}
       value={address[name]}
@@ -459,6 +464,13 @@ const Checkout = () => {
                   "fullName",
                   "Full name",
                   "sm:col-span-2"
+                )}
+
+                {field(
+                  "phone",
+                  "Phone number (e.g. 0300 1234567)",
+                  "sm:col-span-2",
+                  "tel"
                 )}
 
                 {field(
@@ -743,6 +755,7 @@ const Checkout = () => {
                     {address.fullName}, {address.street}, {address.city}
                     {address.postalCode ? ` ${address.postalCode}` : ""}, {address.country}
                   </p>
+                  <p className="mt-1 text-black/80">{address.phone}</p>
                 </div>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[.12em] text-black/40">Payment method</p>
