@@ -5,9 +5,10 @@ import { CartService } from "../cart/cart.service.js";
 import { withTransaction } from "../../utils/transaction.js";
 import { computeFinalPrice } from "../../utils/discount.js";
 import { jazzCashEnabled } from "../payments/jazzcash.js";
-import { getOrderAlertRecipient } from "../../utils/storeSettings.js";
+import { getOrderAlertRecipient, getSettings } from "../../utils/storeSettings.js";
 import { addOrderEvent } from "../../utils/orderEvents.js";
 import { assertPaidIfOnline } from "../fulfillment/fulfillment.service.js";
+import { InventoryService } from "../inventory/inventory.service.js";
 
 const sha256 = (value) => crypto.createHash("sha256").update(String(value)).digest("hex");
 
@@ -32,33 +33,33 @@ const ORDER_TRANSITIONS = {
   cancelled: [],
 };
 
-// Cancels an order whose row the caller has already locked: returns its
-// stock (products locked in ascending id order, the same order checkout
-// uses, so the two can't deadlock), gives back the promo use, and closes
-// the payment. Paid or submitted transfers are marked refunded; unpaid ones
-// are simply failed.
-async function releaseOrder(connection, order) {
-  const [items] = await connection.query(
-    "SELECT product_id, quantity FROM order_items WHERE order_id = ? ORDER BY product_id",
-    [order.id]
-  );
-  if (items.length) {
-    await connection.query(
-      "SELECT id FROM products WHERE id IN (?) ORDER BY id FOR UPDATE",
-      [items.map((item) => item.product_id)]
-    );
-    for (const item of items) {
-      await connection.query("UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?", [item.quantity, item.product_id]);
-    }
-  }
+// Cancels an order whose row the caller has already locked: releases its
+// reserved stock, gives back the promo use, and closes the payment. Money
+// already received is never silently written off — the payment becomes
+// "refund due" and a refund is queued for the admin to send (Finance →
+// Refunds owed). A submitted manual transfer is left for review; unpaid
+// payments are simply failed.
+async function releaseOrder(connection, order, note = null) {
+  await InventoryService.release(connection, order.id, note);
   if (order.promo_code) {
     await connection.query("UPDATE promotions SET used_count = GREATEST(used_count - 1, 0) WHERE code = ?", [order.promo_code]);
   }
   await connection.query("UPDATE orders SET status = 'cancelled' WHERE id = ?", [order.id]);
-  await connection.query(
-    "UPDATE payments SET status = CASE WHEN status IN ('paid', 'submitted') THEN 'refunded' ELSE 'failed' END WHERE order_id = ? AND status <> 'refunded'",
-    [order.id]
-  );
+
+  const [payments] = await connection.query("SELECT id, method, amount, status FROM payments WHERE order_id = ? FOR UPDATE", [order.id]);
+  for (const payment of payments) {
+    if (payment.method === "exchange") {
+      await connection.query("UPDATE payments SET status = 'refunded' WHERE id = ?", [payment.id]);
+    } else if (["paid", "partially_refunded"].includes(payment.status)) {
+      const owed = Math.round((Number(payment.amount) - Number(order.refunded_amount || 0)) * 100) / 100;
+      await connection.query("UPDATE payments SET status = 'refund_due' WHERE id = ?", [payment.id]);
+      if (owed > 0) {
+        await connection.query("INSERT INTO refunds (order_id, amount, status) VALUES (?, ?, 'due')", [order.id, owed]);
+      }
+    } else if (["pending", "processing"].includes(payment.status)) {
+      await connection.query("UPDATE payments SET status = 'failed' WHERE id = ?", [payment.id]);
+    }
+  }
 }
 
 // ─── Store owner's new-order email ───────────────────────────────────────────
@@ -260,17 +261,6 @@ export class OrderService {
 
         const totalAmount = parseFloat((subtotal + taxAmount + shippingCost - discountAmount).toFixed(2));
 
-        // 5) Take the stock. Guarded so it can only succeed if enough is left.
-        for (const item of items) {
-          const [update] = await connection.query(
-            "UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?",
-            [item.quantity, item.product_id, item.quantity]
-          );
-          if (update.affectedRows !== 1) {
-            throw Object.assign(new Error("An item in your bag just sold out — please review your bag"), { status: 409 });
-          }
-        }
-
         const [orderRes] = await connection.query(
           `INSERT INTO orders (user_id, email, phone, total_amount, subtotal, tax_amount, shipping_cost, discount_amount, promo_code, status, shipping_address)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
@@ -283,6 +273,13 @@ export class OrderService {
           "INSERT INTO order_items (order_id, product_id, quantity, price_at_purchase) VALUES ?",
           [items.map((item) => [orderId, item.product_id, item.quantity, item.price])]
         );
+
+        // 5) Reserve the stock: it stays on the shelf, held for this order,
+        //    until it ships. Guarded so it only succeeds if enough is left.
+        await InventoryService.reserve(connection, items, {
+          orderId,
+          soldOutMessage: "An item in your bag just sold out — please review your bag",
+        });
 
         const paymentToken = payment_method === "cod" ? null : crypto.randomBytes(32).toString("hex");
         const [paymentResult] = await connection.query(
@@ -464,6 +461,8 @@ export class OrderService {
       }
 
       if (status === "cancelled") {
+        const [inFlight] = await connection.query("SELECT id FROM payments WHERE order_id = ? AND status = 'processing' FOR UPDATE", [orderId]);
+        if (inFlight.length) throw Object.assign(new Error("A JazzCash payment for this order is waiting for the customer's approval. Try again in a few minutes."), { status: 409 });
         await releaseOrder(connection, order);
         await addOrderEvent(connection, orderId, { actor: "admin", type: "cancelled", message: "Order cancelled by the store." });
       } else {
@@ -472,5 +471,35 @@ export class OrderService {
         await addOrderEvent(connection, orderId, { actor: "admin", type: "confirmed", message: "Order confirmed — we're preparing it for shipping." });
       }
     });
+  }
+
+  // ─── Housekeeping: unpaid online orders ──────────────────────────────────────
+  // An online order that is still unpaid after the hold time (admin →
+  // Settings → Inventory) is cancelled so its reserved stock goes back on
+  // sale. A charge waiting on the customer's MPIN ('processing') or a
+  // submitted transfer is never touched.
+  static async autoCancelUnpaid() {
+    const settings = await getSettings(["inventory"]);
+    const minutes = Math.max(10, Number(settings.inventory?.unpaidHoldMinutes ?? 60));
+    const [due] = await pool.query(
+      `SELECT o.id FROM orders o JOIN payments p ON p.order_id = o.id
+       WHERE o.status = 'pending' AND p.method <> 'cod' AND p.method <> 'exchange' AND p.status = 'pending'
+         AND o.created_at < DATE_SUB(NOW(), INTERVAL ? MINUTE)`,
+      [minutes]
+    );
+    for (const { id } of due) {
+      await withTransaction(async (connection) => {
+        const [[order]] = await connection.query("SELECT * FROM orders WHERE id = ? FOR UPDATE", [id]);
+        const [[payment]] = await connection.query("SELECT status FROM payments WHERE order_id = ? ORDER BY id LIMIT 1 FOR UPDATE", [id]);
+        if (order?.status !== "pending" || payment?.status !== "pending") return;
+        await releaseOrder(connection, order, "Unpaid — cancelled automatically");
+        await addOrderEvent(connection, id, {
+          actor: "system",
+          type: "cancelled",
+          message: `Order cancelled automatically — payment wasn't completed within ${minutes} minutes.`,
+        });
+      }).catch((error) => console.error(`[orders] auto-cancel of #${id} failed:`, error.message));
+    }
+    return due.length;
   }
 }

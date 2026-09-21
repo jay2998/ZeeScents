@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { config } from "../../config/env.js";
 import { sendPasswordResetEmail, sendSignupVerificationEmail } from "../../utils/email.js";
+import { signAdminToken, signCustomerToken } from "../../utils/authTokens.js";
 
 export class AuthService {
   static validateSignupDetails({ email, password, first_name, last_name }) {
@@ -76,7 +77,7 @@ export class AuthService {
       [normalizedEmail, verification.password_hash, verification.first_name, verification.last_name]
     );
     await pool.query("DELETE FROM signup_verifications WHERE email = ?", [normalizedEmail]);
-    const token = jwt.sign({ id: result.insertId, role: "customer" }, config.jwtSecret, { expiresIn: "7d" });
+    const token = signCustomerToken({ id: result.insertId });
     return { token, user: { id: result.insertId, email: normalizedEmail, first_name: verification.first_name, last_name: verification.last_name, role: "customer" } };
   }
 
@@ -152,14 +153,19 @@ export class AuthService {
     await pool.query("DELETE FROM google_auth_codes WHERE code = ?", [code]);
     if (!codes.length) throw Object.assign(new Error("Invalid or expired Google sign-in"), { status: 400 });
     const user = await this.getCurrentUser(codes[0].user_id);
-    return { token: jwt.sign({ id: user.id, role: user.role }, config.jwtSecret, { expiresIn: "7d" }), user };
+    // Google sign-in is the shop's; admins use the admin login. The message
+    // doesn't hint that an admin panel exists.
+    if (user.role === "admin") throw Object.assign(new Error("This account can't sign in to the shop."), { status: 403 });
+    return { token: signCustomerToken(user), user };
   }
 
   static async signup({ email, password, first_name, last_name }) {
     throw Object.assign(new Error("Email verification is required before creating an account"), { status: 410 });
   }
 
-  static async login({ email, password }) {
+  // Checks an email + password and returns the active account. Same error
+  // for an unknown email and a wrong password.
+  static async verifyCredentials({ email, password }) {
     const normalizedEmail = String(email || "").trim().toLowerCase();
 
     if (!normalizedEmail || !password) {
@@ -169,38 +175,49 @@ export class AuthService {
     }
 
     const [users] = await pool.query("SELECT * FROM users WHERE email = ?", [normalizedEmail]);
-    if (users.length === 0) {
-      const error = new Error("Invalid credentials");
-      error.status = 401;
-      throw error;
-    }
-
     const user = users[0];
-    if (user.status !== "active") {
-      const error = new Error("This account is disabled");
-      error.status = 403;
-      throw error;
-    }
-
-    const valid = await bcrypt.compare(password, user.password_hash);
+    const valid = user ? await bcrypt.compare(password, user.password_hash) : false;
     if (!valid) {
       const error = new Error("Invalid credentials");
       error.status = 401;
       throw error;
     }
+    if (user.status !== "active") {
+      const error = new Error("This account is disabled");
+      error.status = 403;
+      throw error;
+    }
+    return user;
+  }
 
-    const token = jwt.sign({ id: user.id, role: user.role }, config.jwtSecret, { expiresIn: "7d" });
+  static publicUser(user) {
+    return { id: user.id, email: user.email, first_name: user.first_name, last_name: user.last_name, role: user.role };
+  }
 
-    return {
-      token,
-      user: {
-        id: user.id,
-        email: user.email,
-        first_name: user.first_name,
-        last_name: user.last_name,
-        role: user.role,
-      }
-    };
+  // Storefront login — customers only. An admin account gets exactly the
+  // answer a wrong password gets, so the shop never reveals that an admin
+  // panel (or an admin email) exists.
+  static async login(credentials) {
+    const user = await this.verifyCredentials(credentials);
+    if (user.role === "admin") {
+      const error = new Error("Invalid credentials");
+      error.status = 401;
+      throw error;
+    }
+    return { token: signCustomerToken(user), user: this.publicUser(user) };
+  }
+
+  // Admin panel login — admins only. A customer account gets the same
+  // "Invalid credentials" as a wrong password, so this page doesn't reveal
+  // which emails belong to customers.
+  static async adminLogin(credentials) {
+    const user = await this.verifyCredentials(credentials);
+    if (user.role !== "admin") {
+      const error = new Error("Invalid credentials");
+      error.status = 401;
+      throw error;
+    }
+    return { token: signAdminToken(user), user: this.publicUser(user) };
   }
 
   static async getCurrentUser(userId) {

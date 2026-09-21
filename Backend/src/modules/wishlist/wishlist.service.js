@@ -8,7 +8,8 @@ export class WishlistService {
        WHERE w.user_id = ? ORDER BY w.created_at DESC`,
       [userId]
     );
-    return rows;
+    // Cost price and reservations are for the admin only.
+    return rows.map(({ avg_cost, reserved_quantity, ...product }) => product);
   }
 
   static async add(userId, productId) {

@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import About from "./pages/About";
 import Home from "./pages/Home";
@@ -9,8 +9,10 @@ import ScrollToTop from "./components/ScrollToTop";
 import ProductDetails from "./pages/ProductDetails";
 import ProtectedRoute from "./components/protection/ProtectedRoute";
 import Dashboard from "./components/user/Dashboard";
-import AdminRoute from "./components/protection/AdminRoute";
-import { AdminLayout, adminRouteChildren } from "./components/admin/adminRoutes";
+// The admin panel is a separate chunk, only downloaded when an admin URL is
+// opened — none of its code or text ships with the shop.
+const AdminAuthRoutes = lazy(() => import("./components/admin/entry").then((m) => ({ default: m.AdminAuthRoutes })));
+const AdminDashboardRoutes = lazy(() => import("./components/admin/entry").then((m) => ({ default: m.AdminDashboardRoutes })));
 import CartPage from "./pages/CartPage";
 import Checkout from "./pages/Checkout";
 import OrderSuccess from "./pages/OrderSuccess";
@@ -28,33 +30,49 @@ import ResetPassword from "./pages/ResetPassword";
 import NotFound from "./pages/NotFound";
 import GoogleAuthCallback from "./pages/GoogleAuthCallback";
 
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchProducts } from "./features/products/productsThunks";
 import { fetchCart } from "./features/cart/cartThunks";
 import { fetchCMSData, fetchStoreInfo } from "./features/site/siteThunks";
 import { fetchWishlist } from "./features/wishlist/wishlistThunks";
 
-const App = () => {
+const isAdminPath = (pathname) => pathname === "/admin" || pathname.startsWith("/admin/") || pathname.startsWith("/adminDashboard");
+
+// Loads what the shop needs (catalogue, cart, CMS, store info, wishlist).
+// Skipped inside the admin panel, which never acts as a shopper; it runs
+// the first time the visitor lands on a shop page.
+const StorefrontBootstrap = () => {
   const dispatch = useDispatch();
+  const { pathname } = useLocation();
   const isAuthenticated = useSelector((state) => state.auth.isAuthenticated);
+  const inShop = !isAdminPath(pathname);
+  const started = useRef(false);
 
   useEffect(() => {
+    if (!inShop || started.current) return;
+    started.current = true;
     dispatch(fetchProducts());
     dispatch(fetchCart());
     dispatch(fetchCMSData());
     dispatch(fetchStoreInfo());
-  }, [dispatch]);
+  }, [inShop, dispatch]);
 
-  // Separate effect keyed on auth state — the wishlist is only meaningful
-  // (and only fetchable) once a user is logged in, and should re-sync
+  // Keyed on auth state — the wishlist is only meaningful (and only
+  // fetchable) once a customer is logged in, and should re-sync
   // immediately after login rather than waiting for a page visit.
   useEffect(() => {
-    if (isAuthenticated) dispatch(fetchWishlist());
-  }, [isAuthenticated, dispatch]);
+    if (inShop && isAuthenticated) dispatch(fetchWishlist());
+  }, [inShop, isAuthenticated, dispatch]);
+
+  return null;
+};
+
+const App = () => {
   return (
     <BrowserRouter>
     <ScrollToTop/>
+    <StorefrontBootstrap/>
       <Routes>
         <Route element={<MainLayout />}>
           <Route path="/" element={<Home />} />
@@ -95,11 +113,8 @@ const App = () => {
         <Route path="/reset-password" element={<ResetPassword/>} />
         <Route path="/auth/google/callback" element={<GoogleAuthCallback/>} />
 
-        <Route path="/adminDashboard" element={<AdminRoute><AdminLayout /></AdminRoute>}>
-          {adminRouteChildren.map((route) => (
-            <Route key={route.path || "overview"} {...route} />
-          ))}
-        </Route>
+        <Route path="/admin/*" element={<Suspense fallback={null}><AdminAuthRoutes /></Suspense>} />
+        <Route path="/adminDashboard/*" element={<Suspense fallback={null}><AdminDashboardRoutes /></Suspense>} />
 
         <Route path="*" element={<NotFound />} />
       </Routes>

@@ -2,8 +2,25 @@ import { createSlice } from "@reduxjs/toolkit";
 import { loginUser, signupUser } from "./authThunks";
 import { updateProfile } from "../../api/user/userThunks";
 
-const savedToken = localStorage.getItem("zeescents_token");
-const savedUser = localStorage.getItem("zeescents_user");
+// The shop's session. Admins sign in separately (/admin/login) with their
+// own session, so an admin session left here from before the split is
+// dropped: the shop never acts as an admin.
+const readShopSession = () => {
+  try {
+    const token = localStorage.getItem("zeescents_token");
+    const user = JSON.parse(localStorage.getItem("zeescents_user") || "null");
+    if (user?.role?.toLowerCase() === "admin") {
+      localStorage.removeItem("zeescents_token");
+      localStorage.removeItem("zeescents_user");
+      return { token: null, user: null };
+    }
+    return { token, user };
+  } catch {
+    return { token: null, user: null };
+  }
+};
+const { token: savedToken, user: savedUserObject } = readShopSession();
+const savedUser = savedUserObject ? JSON.stringify(savedUserObject) : null;
 
 const initialState = {
   user: savedUser ? JSON.parse(savedUser) : null,

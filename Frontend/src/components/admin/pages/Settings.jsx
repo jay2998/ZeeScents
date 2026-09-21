@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
-import { User, KeyRound, Store, Truck, Percent, Bell, Undo2 } from "lucide-react";
+import { User, KeyRound, Store, Truck, Percent, Bell, Undo2, Boxes } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { FormField, TextArea, TextInput } from "../components/ui/FormField";
 import { Button } from "../components/ui/Button";
 import { useToast } from "../components/ui/Toast";
-import { getSettings, saveSettings } from "../api/adminService";
-import { getProfileRequest, updateProfileRequest, changePasswordRequest } from "../../../api/user/userApi";
+import { getSettings, saveSettings, getAdminProfile as getProfileRequest, updateAdminProfile as updateProfileRequest, changeAdminPassword as changePasswordRequest } from "../api/adminService";
 
 const SectionCard = ({ icon: Icon, title, description, children, onSubmit, saving }) => (
   <form onSubmit={onSubmit} className="flex flex-col rounded-3xl border border-zs-beigeLine bg-white shadow-sm">
@@ -225,6 +224,17 @@ export const Settings = () => {
           <FormField label="Store credit bonus (%)" htmlFor="r-bonus" hint="Extra value when customers choose store credit instead of a refund. 0 to turn off.">
             <TextInput id="r-bonus" type="number" min="0" max="50" value={form.returns.storeCreditBonusPercent} onChange={(e) => update("returns", "storeCreditBonusPercent", Number(e.target.value))} />
           </FormField>
+        </SectionCard>
+
+        <SectionCard icon={Boxes} title="Inventory" description="How long unpaid orders hold stock, and when a product counts as low." onSubmit={save("inventory")} saving={saving === "inventory"}>
+          <div className="grid grid-cols-2 gap-4">
+            <FormField label="Unpaid order hold (minutes)" htmlFor="i-hold" hint="An online order still unpaid after this is cancelled and its stock goes back on sale. 10–1440.">
+              <TextInput id="i-hold" type="number" min="10" max="1440" value={form.inventory.unpaidHoldMinutes} onChange={(e) => update("inventory", "unpaidHoldMinutes", Number(e.target.value))} />
+            </FormField>
+            <FormField label="Low stock at (units)" htmlFor="i-low" hint="Products with this many available or fewer are flagged.">
+              <TextInput id="i-low" type="number" min="0" value={form.inventory.lowStockThreshold} onChange={(e) => update("inventory", "lowStockThreshold", Number(e.target.value))} />
+            </FormField>
+          </div>
         </SectionCard>
       </div>
 

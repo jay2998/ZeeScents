@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { NAV_SECTIONS } from "./navConfig";
+import { NAV_SECTIONS, adminPath } from "./navConfig";
 
 export const SidebarNav = ({ collapsed = false, onNavigate }) => (
   <nav className="flex flex-1 flex-col gap-6 overflow-y-auto px-3 py-6">
@@ -12,7 +12,7 @@ export const SidebarNav = ({ collapsed = false, onNavigate }) => (
           {section.items.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={label}
-              to={to}
+              to={adminPath(to)}
               end={end}
               onClick={onNavigate}
               title={collapsed ? label : undefined}

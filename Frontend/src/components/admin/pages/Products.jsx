@@ -16,6 +16,7 @@ import { getProducts, getCategories, saveProduct, deleteProduct } from "../api/a
 import { formatPrice } from "../../../utils/price";
 import { resolveImg } from "../../../utils/resolveImg";
 import { ProductVideoField } from "../components/ProductVideoField";
+import { Link } from "react-router-dom";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
@@ -23,13 +24,14 @@ const STATUS_OPTIONS = [
   { value: "low_stock", label: "Low stock" },
   { value: "out_of_stock", label: "Out of stock" },
   { value: "draft", label: "Draft" },
+  { value: "archived", label: "Archived" },
 ];
 
 const MAX_IMAGES = 5;
 
 // images: [{ id, file?: File, url?: string (existing, from server), preview: string, isCover: boolean }]
 // video: null | { file?: File (new upload), url?: string (already saved), preview: string }
-const emptyForm = { name: "", category_name: "", description: "", specifications: "", video: null, price: "", discount_type: "", discount_value: "", stock: "", status: "draft", sku: "", images: [], is_returnable: true };
+const emptyForm = { name: "", category_name: "", description: "", specifications: "", video: null, price: "", discount_type: "", discount_value: "", stock: "", unit_cost: "", status: "draft", sku: "", images: [], is_returnable: true };
 
 const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -190,8 +192,8 @@ export const Products = () => {
       await deleteProduct(pendingDelete.id);
       setData((prev) => prev.filter((p) => p.id !== pendingDelete.id));
       push("Product deleted.", "success");
-    } catch {
-      push("Couldn't delete this product.", "error");
+    } catch (err) {
+      push(err?.response?.data?.message || "Couldn't delete this product.", "error");
     } finally {
       setPendingDelete(null);
     }
@@ -430,18 +432,31 @@ export const Products = () => {
               <FormField label="Price (PKR)" htmlFor="p-price" required>
                 <TextInput id="p-price" type="number" min="0" required value={modal.form.price} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, price: e.target.value } }))} />
               </FormField>
-              <FormField label="Stock" htmlFor="p-stock" required>
-                <TextInput id="p-stock" type="number" min="0" required value={modal.form.stock} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, stock: e.target.value } }))} />
-              </FormField>
+              {modal.mode === "create" ? (
+                <FormField label="Opening stock" htmlFor="p-stock" required>
+                  <TextInput id="p-stock" type="number" min="0" required value={modal.form.stock} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, stock: e.target.value } }))} />
+                </FormField>
+              ) : (
+                <FormField label="Available stock" htmlFor="p-stock" hint={<>Change it from <Link to="/adminDashboard/stock" className="font-medium text-zs-gold underline">Inventory → Stock</Link>.</>}>
+                  <TextInput id="p-stock" type="number" value={modal.form.stock} disabled readOnly />
+                </FormField>
+              )}
               <FormField label="Status" htmlFor="p-status">
                 <Select id="p-status" value={modal.form.status} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, status: e.target.value } }))}>
                   <option value="draft">Draft</option>
                   <option value="active">Active</option>
                   <option value="low_stock">Low stock</option>
                   <option value="out_of_stock">Out of stock</option>
+                  <option value="archived">Archived (hidden from shop)</option>
                 </Select>
               </FormField>
             </div>
+
+            {modal.mode === "create" && (
+              <FormField label="Unit cost (PKR)" htmlFor="p-unit-cost" hint="What you paid per unit for the opening stock. Used for profit and stock value; never shown to customers.">
+                <TextInput id="p-unit-cost" type="number" min="0" step="0.01" value={modal.form.unit_cost} onChange={(e) => setModal((m) => ({ ...m, form: { ...m.form, unit_cost: e.target.value } }))} />
+              </FormField>
+            )}
 
             <label className="mb-4 flex items-start gap-3 rounded-2xl border border-zs-beigeLine p-4 text-sm">
               <input

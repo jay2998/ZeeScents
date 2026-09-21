@@ -135,7 +135,7 @@ export class ProductController {
       assertImageSizes(req);
       const imageUrls = resolveImageUrls(req);
       const productData = { ...req.body, imageUrls, video_url: resolveVideoUrl(req) };
-      const product = await ProductService.createProduct(productData);
+      const product = await ProductService.createProduct(productData, req.user?.id);
       // Delivery is best-effort: the product is already published even if
       // SMTP is temporarily unavailable.
       void announceNewProduct(product).catch((error) =>

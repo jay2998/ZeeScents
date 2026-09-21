@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Menu, Bell, LogOut, Moon, Sun } from "lucide-react";
 import { getOverviewStats } from "../api/adminService";
+import { adminPath } from "./navConfig";
 
 export const Topbar = ({ user, onOpenDrawer, onLogout, isDarkMode, onToggleTheme }) => {
   const name = [user?.first_name || user?.firstName, user?.last_name || user?.lastName].filter(Boolean).join(" ") || "Administrator";
@@ -40,7 +41,7 @@ export const Topbar = ({ user, onOpenDrawer, onLogout, isDarkMode, onToggleTheme
         </button> */}
         <button
           type="button"
-          onClick={() => navigate("notifications")}
+          onClick={() => navigate(adminPath("notifications"))}
           aria-label={lowStock > 0 ? `${lowStock} products low on stock` : "Notifications"}
           title={lowStock > 0 ? `${lowStock} product${lowStock === 1 ? "" : "s"} low on stock` : "No new notifications"}
           className="relative rounded-full p-2.5 text-zs-charcoal/60 transition-colors hover:bg-zs-beige hover:text-zs-charcoal focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zs-gold"

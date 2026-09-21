@@ -41,7 +41,7 @@ const Navbar = () => {
   const authModal = useSelector((state) => state.ui.authModal);
   const isCartOpen = useSelector((state) => state.ui.isCartOpen);
   const isSearchOpen = useSelector((state) => state.ui.isSearchOpen);
-  const { isAuthenticated, user } = useSelector((state) => state.auth);
+  const { isAuthenticated } = useSelector((state) => state.auth);
   const cartCount = useSelector((state) =>
     (state.cart?.items || []).reduce((sum, item) => sum + item.quantity, 0),
   );
@@ -60,7 +60,7 @@ const Navbar = () => {
       dispatch(openLogin());
       return;
     }
-    navigate(user?.role?.toLowerCase() === "admin" ? "/adminDashboard" : "/dashboard");
+    navigate("/dashboard");
   };
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);

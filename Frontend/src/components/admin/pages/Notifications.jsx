@@ -8,6 +8,7 @@ import { OrderDetailsDrawer, getOrderContact } from "../components/OrderDetailsD
 import { useAdminResource } from "../hooks/useAdminResource";
 import { getProducts, getOrders, getPayments, getReturns } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
+import { adminPath } from "../layout/navConfig";
 
 // Notifications aren't a standalone backend resource yet — this page composes
 // them from data the admin already fetches elsewhere (stock levels, order
@@ -182,7 +183,7 @@ export const Notifications = () => {
               <button
                 key={n.id}
                 type="button"
-                onClick={() => (n.order ? setSelectedOrder(n.order) : navigate(n.to))}
+                onClick={() => (n.order ? setSelectedOrder(n.order) : navigate(adminPath(n.to)))}
                 className="group flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-zs-beige/30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-zs-gold sm:px-6"
               >
                 <span className={"flex h-10 w-10 shrink-0 items-center justify-center rounded-xl " + TONE_STYLES[n.tone]}>

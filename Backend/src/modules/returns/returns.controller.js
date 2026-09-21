@@ -37,6 +37,7 @@ export const ReturnsController = {
       refundAmount: req.body.refund_amount,
       method: req.body.method,
       reference: req.body.reference,
+      account: req.body.account,
       message: req.body.message,
     })
   ),

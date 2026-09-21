@@ -1,15 +1,14 @@
-import { useSelector } from "react-redux";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
+import { isAdminSignedIn } from "../admin/auth/adminSession";
 
+// The admin panel checks its own session only — being signed in to the shop
+// (even with an admin email) doesn't open it.
 const AdminRoute = ({ children }) => {
-  const { isAuthenticated, user } = useSelector((state) => state.auth);
+  const location = useLocation();
 
-  if (!isAuthenticated) {
-    return <Navigate to="/" replace />;
-  }
-
-  if (user?.role?.toLowerCase() !== "admin") {
-    return <Navigate to="/dashboard" replace />;
+  if (!isAdminSignedIn()) {
+    const next = encodeURIComponent(location.pathname + location.search);
+    return <Navigate to={`/admin/login?next=${next}`} replace />;
   }
 
   return children;

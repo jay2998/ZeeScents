@@ -35,6 +35,15 @@ const STYLES = {
   // promotions
   inactive: "bg-zinc-100 text-zinc-600 ring-zinc-200",
   expired: "bg-zinc-100 text-zinc-500 ring-zinc-200",
+  // money & stock
+  refund_due: "bg-red-50 text-red-700 ring-red-200",
+  due: "bg-red-50 text-red-700 ring-red-200",
+  unpaid: "bg-amber-50 text-amber-700 ring-amber-200",
+  in_stock: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  settled: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  with_courier: "bg-amber-50 text-amber-700 ring-amber-200",
+  reserved: "bg-blue-50 text-blue-700 ring-blue-200",
+  released: "bg-zinc-100 text-zinc-600 ring-zinc-200",
   // payment methods
   cod: "bg-zs-beige text-zs-charcoal ring-zs-beigeLine",
   jazzcash: "bg-orange-50 text-orange-700 ring-orange-200",

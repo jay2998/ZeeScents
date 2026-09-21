@@ -32,7 +32,7 @@ export class PaymentController {
 
   static async adminVerify(req, res, next) {
     try {
-      const result = await PaymentService.adminVerify(req.params.id, !!req.body.approve);
+      const result = await PaymentService.adminVerify(req.params.id, !!req.body.approve, req.user?.id);
       return sendSuccess(res, result);
     } catch (err) {
       res.status(err.status || 500).json({ success: false, message: err.message });

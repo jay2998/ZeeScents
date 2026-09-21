@@ -23,6 +23,8 @@ import cmsRoutes from "./modules/cms/cms.routes.js";
 import contactRoutes from "./modules/contact/contact.routes.js";
 import newsletterRoutes from "./modules/newsletter/newsletter.routes.js";
 import returnRoutes from "./modules/returns/returns.routes.js";
+import inventoryRoutes from "./modules/inventory/inventory.routes.js";
+import financeRoutes from "./modules/finance/finance.routes.js";
 
 const app = express();
 
@@ -58,6 +60,8 @@ app.use("/api/cms", cmsRoutes);
 app.use("/api/contact", contactRoutes);
 app.use("/api/newsletter", newsletterRoutes);
 app.use("/api/returns", returnRoutes);
+app.use("/api/inventory", inventoryRoutes);
+app.use("/api/finance", financeRoutes);
 
 // Catch-all 404 for unknown API routes
 app.use("/api", notFoundHandler);

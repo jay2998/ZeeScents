@@ -1,9 +1,9 @@
 import { Router } from "express";
 import { WishlistController } from "./wishlist.controller.js";
-import { requireAuth } from "../../middleware/auth.middleware.js";
+import { requireAuth, requireCustomer } from "../../middleware/auth.middleware.js";
 
 const router = Router();
-router.use(requireAuth);
+router.use(requireAuth, requireCustomer);
 
 router.get("/", WishlistController.list);
 router.post("/", WishlistController.add);

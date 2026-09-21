@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { X, Phone, Mail, MapPin, MessageCircle } from "lucide-react";
 import { StatusBadge } from "./ui/StatusBadge";
-import { getOrderItems, getOrderReturns } from "../api/adminService";
+import { getOrderItems, getOrderReturns, getOrderMoney } from "../api/adminService";
 import { FulfillmentPanel } from "./FulfillmentPanel";
 import { Link } from "react-router-dom";
 import { formatPrice } from "../../../utils/price";
@@ -87,7 +87,17 @@ export const OrderDetailsDrawer = ({ order, onClose, onStatusChange }) => {
   const [items, setItems] = useState([]);
   const [itemsLoading, setItemsLoading] = useState(false);
   const [returns, setReturns] = useState([]);
+  const [money, setMoney] = useState(null);
+  const [moneyVersion, setMoneyVersion] = useState(0);
   const orderId = order?.id;
+
+  // Where this order's stock and money stand; refreshed after each fulfillment step.
+  useEffect(() => {
+    if (!orderId) return undefined;
+    let cancelled = false;
+    getOrderMoney(orderId).then((row) => !cancelled && setMoney(row)).catch(() => !cancelled && setMoney(null));
+    return () => { cancelled = true; };
+  }, [orderId, moneyVersion]);
 
   useEffect(() => {
     if (!orderId) return undefined;
@@ -186,7 +196,10 @@ export const OrderDetailsDrawer = ({ order, onClose, onStatusChange }) => {
           </div>
         </div>
 
-        <FulfillmentPanel key={order.id} orderId={order.id} onChanged={(newStatus) => newStatus !== order.status && onStatusChange?.(order, newStatus)} />
+        <FulfillmentPanel key={order.id} orderId={order.id} onChanged={(newStatus) => {
+          setMoneyVersion((v) => v + 1);
+          if (newStatus !== order.status) onStatusChange?.(order, newStatus);
+        }} />
 
         <h3 className="mb-2 text-sm font-medium text-zs-charcoal">Items</h3>
         {itemsLoading ? (
@@ -204,7 +217,20 @@ export const OrderDetailsDrawer = ({ order, onClose, onStatusChange }) => {
                 </div>
                 <div className="flex-1">
                   <p className="font-medium text-zs-charcoal">{it.name}</p>
-                  <p className="text-xs text-zs-charcoal/60">Qty: {it.qty}</p>
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs text-zs-charcoal/60">
+                    Qty: {it.qty}
+                    {(() => {
+                      const line = money?.lines?.find((l) => l.id === it.id);
+                      if (!line) return null;
+                      return (
+                        <>
+                          <StatusBadge value={line.state} />
+                          {line.restocked > 0 && <span className="text-emerald-700">{line.restocked} returned to stock</span>}
+                          {line.written_off > 0 && <span className="text-red-700">{line.written_off} written off</span>}
+                        </>
+                      );
+                    })()}
+                  </p>
                 </div>
                 <div className="font-medium text-zs-charcoal">{formatPrice(it.price * it.qty)}</div>
               </div>
@@ -226,6 +252,35 @@ export const OrderDetailsDrawer = ({ order, onClose, onStatusChange }) => {
                   <StatusBadge value={r.status} />
                 </Link>
               ))}
+            </div>
+          </div>
+        )}
+
+        {money && (
+          <div className="mt-5">
+            <h3 className="mb-2 text-sm font-medium text-zs-charcoal">Money</h3>
+            <div className="rounded-xl border border-zs-beigeLine p-4 text-sm">
+              <p className="mb-3 text-xs text-zs-charcoal/60">{money.collection.label}</p>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+                <dt className="text-zs-charcoal/60">Charged</dt>
+                <dd className="text-right font-medium tabular-nums">{formatPrice(money.charged)}</dd>
+                <dt className="text-zs-charcoal/60">Received</dt>
+                <dd className="text-right font-medium tabular-nums">{formatPrice(money.received)}</dd>
+                {money.refunded > 0 && (
+                  <>
+                    <dt className="text-zs-charcoal/60">Refunded</dt>
+                    <dd className="text-right font-medium tabular-nums text-red-700">−{formatPrice(money.refunded)}</dd>
+                  </>
+                )}
+                {money.refundDue > 0 && (
+                  <>
+                    <dt className="text-zs-charcoal/60">Refund owed</dt>
+                    <dd className="text-right tabular-nums">
+                      <Link to="/adminDashboard/finance" onClick={onClose} className="font-semibold text-red-700 underline">{formatPrice(money.refundDue)}</Link>
+                    </dd>
+                  </>
+                )}
+              </dl>
             </div>
           </div>
         )}

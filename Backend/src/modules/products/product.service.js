@@ -1,5 +1,6 @@
 import pool from "../../config/db.js";
 import { withDiscount, withDiscountList, normalizeDiscountInput } from "../../utils/discount.js";
+import { InventoryService } from "../inventory/inventory.service.js";
 
 // Attaches an `images` array to each product: [cover (products.image_url),
 // ...extra gallery images from product_images, in sort order]. Kept as a
@@ -38,6 +39,9 @@ async function setReturnable(connection, id, value) {
   if (value === undefined || value === null || value === "") return;
   await connection.query("UPDATE products SET is_returnable = ? WHERE id = ?", [value === true || value === "true" || value === "1", id]);
 }
+
+// Cost price and reservations are for the admin only.
+const publicProduct = ({ avg_cost, reserved_quantity, ...product }) => product;
 
 export class ProductService {
   static async getPublicProducts({ search, category, min_price, max_price, page, limit, sort }) {
@@ -87,7 +91,7 @@ export class ProductService {
     const [products] = await pool.query(dataQuery, [...params, limitNum, offset]);
 
     return {
-      products: await attachImages(products),
+      products: (await attachImages(products)).map(publicProduct),
       pagination: {
         page: pageNum,
         limit: limitNum,
@@ -121,11 +125,13 @@ export class ProductService {
       throw error;
     }
     const [withImages] = await attachImages(products);
-    return withImages;
+    return publicProduct(withImages);
   }
 
-  static async createProduct(data) {
-    const { name, slug, description, specifications, video_url, price, stock_quantity, status, category_id, imageUrls = [] } = data;
+  // Opening stock is recorded on the stock card with its unit cost; after
+  // that, stock only changes through orders, purchases and adjustments.
+  static async createProduct(data, adminId = null) {
+    const { name, slug, description, specifications, video_url, price, stock_quantity, unit_cost, status, category_id, imageUrls = [] } = data;
     const [cover = null, ...extra] = imageUrls;
     const { discount_type, discount_value } = normalizeDiscountInput(data);
 
@@ -134,9 +140,10 @@ export class ProductService {
       await connection.beginTransaction();
 
       const [result] = await connection.query(
-        "INSERT INTO products (name, slug, description, specifications, video_url, price, discount_type, discount_value, stock_quantity, status, image_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        [name, slug, description || null, specifications || null, video_url || null, price, discount_type, discount_value, stock_quantity || 0, status || 'active', cover, category_id || null]
+        "INSERT INTO products (name, slug, description, specifications, video_url, price, discount_type, discount_value, stock_quantity, status, image_url, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+        [name, slug, description || null, specifications || null, video_url || null, price, discount_type, discount_value, status || 'active', cover, category_id || null]
       );
+      await InventoryService.opening(connection, result.insertId, Math.max(0, parseInt(stock_quantity) || 0), Number(unit_cost) || 0, adminId);
       await replaceGalleryImages(connection, result.insertId, extra);
       await setReturnable(connection, result.insertId, data.is_returnable);
 
@@ -158,7 +165,9 @@ export class ProductService {
   }
 
   static async updateProduct(id, data) {
-    const { name, slug, description, specifications, video_url, price, stock_quantity, status, category_id, imageUrls } = data;
+    // Stock is deliberately not editable here — use Inventory → Adjust or a
+    // purchase, so every change is on the stock card.
+    const { name, slug, description, specifications, video_url, price, status, category_id, imageUrls } = data;
     const { discount_type, discount_value } = normalizeDiscountInput(data);
     // imageUrls is only sent when the client actually touched the images —
     // an empty/absent list means "leave the current cover and gallery
@@ -174,14 +183,14 @@ export class ProductService {
 
       if (touchingImages) {
         await connection.query(
-          "UPDATE products SET name=?, slug=?, description=?, specifications=?, video_url=?, price=?, discount_type=?, discount_value=?, stock_quantity=?, status=?, image_url=?, category_id=? WHERE id=?",
-          [name, slug, description || null, specifications || null, video_url || null, price, discount_type, discount_value, stock_quantity, status, cover, category_id || null, id]
+          "UPDATE products SET name=?, slug=?, description=?, specifications=?, video_url=?, price=?, discount_type=?, discount_value=?, status=?, image_url=?, category_id=? WHERE id=?",
+          [name, slug, description || null, specifications || null, video_url || null, price, discount_type, discount_value, status, cover, category_id || null, id]
         );
         await replaceGalleryImages(connection, id, extra);
       } else {
         await connection.query(
-          "UPDATE products SET name=?, slug=?, description=?, specifications=?, video_url=?, price=?, discount_type=?, discount_value=?, stock_quantity=?, status=?, category_id=? WHERE id=?",
-          [name, slug, description || null, specifications || null, video_url || null, price, discount_type, discount_value, stock_quantity, status, category_id || null, id]
+          "UPDATE products SET name=?, slug=?, description=?, specifications=?, video_url=?, price=?, discount_type=?, discount_value=?, status=?, category_id=? WHERE id=?",
+          [name, slug, description || null, specifications || null, video_url || null, price, discount_type, discount_value, status, category_id || null, id]
         );
       }
       await setReturnable(connection, id, data.is_returnable);
@@ -215,6 +224,19 @@ export class ProductService {
   }
 
   static async deleteProduct(id) {
+    // Deleting would cascade into customers' order lines and the stock card,
+    // rewriting sales history — a product that has ever been ordered or
+    // stocked through a purchase can only be archived.
+    const [[history]] = await pool.query(
+      `SELECT (SELECT COUNT(*) FROM order_items WHERE product_id = ?) AS orders,
+              (SELECT COUNT(*) FROM stock_purchase_items WHERE product_id = ?) AS purchases`,
+      [id, id]
+    );
+    if (history.orders > 0 || history.purchases > 0) {
+      const error = new Error("This product has order or purchase history, so it can't be deleted. Set its status to Archived instead — it will disappear from the shop but its history stays intact.");
+      error.status = 409;
+      throw error;
+    }
     // product_images rows are removed automatically via ON DELETE CASCADE.
     const [result] = await pool.query("DELETE FROM products WHERE id = ?", [id]);
     if (result.affectedRows === 0) {

@@ -9,6 +9,8 @@ import { getReturnSettings } from "../../utils/storeSettings.js";
 import { jazzCashEnabled, refundTransaction } from "../payments/jazzcash.js";
 import { lookupMatches, returnAccessToken, sha256, signOrderLookup, tokenMatches } from "./returns.access.js";
 import { notifyReturn } from "./returns.notify.js";
+import { InventoryService } from "../inventory/inventory.service.js";
+import { recordCash, refundAccount } from "../finance/ledger.js";
 import {
   OPEN_STATUSES,
   REASONS,
@@ -535,7 +537,7 @@ export class ReturnsService {
 
   // Resolves a received, inspected return: restocks, creates the exchange
   // order, issues the refund or store credit, and records it — once.
-  static async complete(returnId, adminId, { refundAmount, method, reference, message }) {
+  static async complete(returnId, adminId, { refundAmount, method, reference, account, message }) {
     // A named lock stops two admins (or a double click) completing the same
     // return at once — important because a JazzCash refund can't be undone.
     const lockConnection = await pool.getConnection();
@@ -543,7 +545,7 @@ export class ReturnsService {
       const [[{ locked }]] = await lockConnection.query("SELECT GET_LOCK(?, 5) AS locked", [`return-complete-${returnId}`]);
       if (!locked) throw httpError("This return is already being completed.", 409);
 
-      const plan = await ReturnsService.planCompletion(returnId, { refundAmount, method, reference });
+      const plan = await ReturnsService.planCompletion(returnId, { refundAmount, method, reference, account });
 
       let gatewayReference = null;
       if (plan.amount > 0 && plan.method === "jazzcash_api") {
@@ -569,7 +571,7 @@ export class ReturnsService {
     }
   }
 
-  static async planCompletion(returnId, { refundAmount, method, reference }) {
+  static async planCompletion(returnId, { refundAmount, method, reference, account }) {
     const ret = (await pool.query("SELECT * FROM return_requests WHERE id = ?", [returnId]))[0][0];
     if (!ret) throw httpError("Return not found", 404);
     if (ret.status !== "received") throw httpError("A return can be completed once the parcel is received and inspected.", 409);
@@ -612,6 +614,7 @@ export class ReturnsService {
     return {
       amount,
       method: refundMethod,
+      account,
       reference: String(reference || "").trim().slice(0, 120) || null,
       gatewayReference: order.gateway_reference,
       paymentMethod: order.payment_method,
@@ -625,7 +628,7 @@ export class ReturnsService {
       assertTransition(ret, "completed");
       const [[order]] = await connection.query("SELECT * FROM orders WHERE id = ?", [ret.order_id]);
       const [items] = await connection.query(
-        `SELECT ri.*, oi.product_id FROM return_items ri JOIN order_items oi ON oi.id = ri.order_item_id WHERE ri.return_id = ?`,
+        `SELECT ri.*, oi.product_id, oi.unit_cost FROM return_items ri JOIN order_items oi ON oi.id = ri.order_item_id WHERE ri.return_id = ?`,
         [returnId]
       );
       const accepted = items.filter((i) => i.inspection === "accepted");
@@ -646,12 +649,17 @@ export class ReturnsService {
         }
       }
 
-      for (const line of accepted) {
-        if (line.restock && !line.restocked) {
-          await connection.query("UPDATE products SET stock_quantity = stock_quantity + ? WHERE id = ?", [line.quantity, line.product_id]);
-          await connection.query("UPDATE return_items SET restocked = TRUE WHERE id = ?", [line.id]);
-        }
-      }
+      // Restockable items go back on sale at the cost they shipped at; the
+      // rest are written off on the stock card.
+      const toProcess = accepted.filter((line) => !line.restocked);
+      await InventoryService.processReturn(connection, returnId, toProcess.map((line) => ({
+        product_id: line.product_id,
+        quantity: line.quantity,
+        unit_cost: line.unit_cost === null ? null : Number(line.unit_cost),
+        restock: Boolean(line.restock),
+      })));
+      const restockedIds = toProcess.filter((line) => line.restock).map((line) => line.id);
+      if (restockedIds.length) await connection.query("UPDATE return_items SET restocked = TRUE WHERE id IN (?)", [restockedIds]);
 
       let exchangeOrderId = null;
       if (exchanges.length) {
@@ -668,13 +676,12 @@ export class ReturnsService {
           "INSERT INTO order_items (order_id, product_id, quantity, price_at_purchase) VALUES ?",
           [exchanges.map((l) => [exchangeOrderId, l.exchange_product_id, l.quantity, l.exchange_unit_price])]
         );
-        for (const line of exchanges) {
-          const [update] = await connection.query(
-            "UPDATE products SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?",
-            [line.quantity, line.exchange_product_id, line.quantity]
-          );
-          if (update.affectedRows !== 1) throw httpError("An exchange product just sold out. Please try again.", 409);
-        }
+        // The replacement is reserved like any order and leaves stock when it ships.
+        await InventoryService.reserve(
+          connection,
+          exchanges.map((l) => ({ product_id: l.exchange_product_id, quantity: l.quantity })),
+          { orderId: exchangeOrderId, soldOutMessage: "An exchange product just sold out. Please try again." }
+        );
         await connection.query(
           "INSERT INTO payments (order_id, amount, method, status) VALUES (?, 0, 'exchange', 'paid')",
           [exchangeOrderId]
@@ -698,11 +705,16 @@ export class ReturnsService {
           refundReference = gatewayReference;
         }
 
-        await connection.query(
-          "INSERT INTO refunds (order_id, return_id, amount, method, reference, created_by) VALUES (?, ?, ?, ?, ?, ?)",
+        const [refundRow] = await connection.query(
+          "INSERT INTO refunds (order_id, return_id, amount, method, status, reference, created_by, completed_at) VALUES (?, ?, ?, ?, 'completed', ?, ?, NOW())",
           [order.id, returnId, plan.amount, plan.method, refundReference, adminId || null]
         );
         if (plan.method !== "store_credit") {
+          await recordCash(connection, {
+            type: "refund", direction: "out", amount: plan.amount,
+            account: refundAccount({ method: plan.method, payout: parseJson(ret.payout_details), paymentMethod: plan.paymentMethod, account: plan.account }),
+            refType: "refund", refId: refundRow.insertId, orderId: order.id, note: `Refund for return ${ret.rma_number}`, createdBy: adminId,
+          });
           await connection.query("UPDATE orders SET refunded_amount = refunded_amount + ? WHERE id = ?", [plan.amount, order.id]);
           await connection.query(
             `UPDATE payments p JOIN orders o ON o.id = p.order_id

@@ -2,6 +2,7 @@ import pool from "../../config/db.js";
 import { withTransaction } from "../../utils/transaction.js";
 import { addOrderEvent } from "../../utils/orderEvents.js";
 import { notifyOrderStatus } from "../orders/order.notify.js";
+import { InventoryService } from "../inventory/inventory.service.js";
 
 // Couriers commonly used for domestic delivery in Pakistan. "Own delivery"
 // covers the store's own rider, where there's no tracking number.
@@ -87,6 +88,8 @@ export class FulfillmentService {
         "UPDATE orders SET status = 'shipped', confirmed_at = COALESCE(confirmed_at, NOW()), shipped_at = NOW() WHERE id = ?",
         [orderId]
       );
+      // The reserved units leave stock now, at today's average cost.
+      await InventoryService.ship(connection, orderId);
       await addOrderEvent(connection, orderId, { actor: "admin", type: "fulfilled", message: describeShipment(shipment) });
       if (shipment.note) await addOrderEvent(connection, orderId, { actor: "admin", type: "note", message: shipment.note, visible: false });
     });
@@ -124,7 +127,9 @@ export class FulfillmentService {
       if (order.status !== "shipped") throw httpError("Only an order that has been shipped can be marked delivered.", 409);
       await connection.query("UPDATE shipments SET status = 'delivered', delivered_at = NOW() WHERE order_id = ? AND status = 'in_transit'", [orderId]);
       await connection.query("UPDATE orders SET status = 'delivered', delivered_at = NOW() WHERE id = ?", [orderId]);
-      // Cash on delivery: the courier has collected the payment.
+      // Cash on delivery: the courier has collected the payment. It becomes
+      // cash for the store only when the courier pays it over (Finance → COD
+      // settlements); until then it is a receivable.
       if (order.payment_method === "cod") {
         await connection.query("UPDATE payments SET status = 'paid' WHERE order_id = ? AND status = 'pending'", [orderId]);
       }
@@ -142,6 +147,8 @@ export class FulfillmentService {
       if (order.status !== "shipped") throw httpError("Only an order on its way can be marked as returned by the courier.", 409);
       await connection.query("UPDATE shipments SET status = 'failed' WHERE order_id = ? AND status = 'in_transit'", [orderId]);
       await connection.query("UPDATE orders SET status = 'processing', shipped_at = NULL WHERE id = ?", [orderId]);
+      // The parcel is back on the shelf, still held for this order.
+      await InventoryService.unship(connection, orderId);
       await addOrderEvent(connection, orderId, {
         actor: "admin",
         type: "delivery_failed",

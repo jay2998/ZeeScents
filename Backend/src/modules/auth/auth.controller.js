@@ -65,6 +65,17 @@ export class AuthController {
     }
   }
 
+  // Admin panel login: no guest cart to merge, and the token it returns
+  // only works in the admin panel.
+  static async adminLogin(req, res, next) {
+    try {
+      const result = await AuthService.adminLogin(req.body);
+      return res.json({ success: true, token: result.token, user: result.user });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   static async getMe(req, res, next) {
     try {
       const user = await AuthService.getCurrentUser(req.user.id);

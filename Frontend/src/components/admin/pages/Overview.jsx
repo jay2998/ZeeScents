@@ -10,6 +10,7 @@ import { getOverview } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
 import { resolveImg } from "../../../utils/resolveImg";
 import { OrdersTrendChart } from "../components/charts/OrdersTrendChart";
+import { adminPath } from "../layout/navConfig";
 
 const DAY = 86400000;
 
@@ -64,8 +65,8 @@ export const Overview = () => {
         description="A snapshot of ZeeScents' performance across orders, catalog and customers."
         actions={
           <>
-            <Button variant="secondary" icon={Plus} onClick={() => navigate("products")}>Add product</Button>
-            <Button variant="gold" icon={Percent} onClick={() => navigate("promotions")}>New promotion</Button>
+            <Button variant="secondary" icon={Plus} onClick={() => navigate(adminPath("products"))}>Add product</Button>
+            <Button variant="gold" icon={Percent} onClick={() => navigate(adminPath("promotions"))}>New promotion</Button>
           </>
         }
       />
@@ -88,9 +89,9 @@ export const Overview = () => {
 
         <Card icon={Zap} title="Quick actions" description="Jump straight to common tasks" className="lg:col-span-2">
           <div className="flex flex-col gap-2.5">
-            <QuickAction icon={Plus} label="Add a new product" onClick={() => navigate("products")} />
+            <QuickAction icon={Plus} label="Add a new product" onClick={() => navigate(adminPath("products"))} />
             <QuickAction icon={Tags} label="Create a category" onClick={() => navigate("categories")} />
-            <QuickAction icon={Percent} label="Launch a promotion" onClick={() => navigate("promotions")} />
+            <QuickAction icon={Percent} label="Launch a promotion" onClick={() => navigate(adminPath("promotions"))} />
             <QuickAction icon={ShoppingBag} label="Review pending orders" onClick={() => navigate("orders")} />
           </div>
         </Card>

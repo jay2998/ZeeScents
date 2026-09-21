@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { OrderController } from "./order.controller.js";
-import { optionalAuth, requireAuth, requireAdmin } from "../../middleware/auth.middleware.js";
+import { optionalAuth, requireAuth, requireAdmin, requireCustomer } from "../../middleware/auth.middleware.js";
 
 const router = Router();
 
@@ -11,9 +11,9 @@ router.post("/checkout", optionalAuth, OrderController.checkout);
 router.use(requireAuth);
 
 // Customer routes
-router.get("/", OrderController.list);
-router.get("/:id", OrderController.getOne);
-router.patch("/:id/cancel", OrderController.cancel);
+router.get("/", requireCustomer, OrderController.list);
+router.get("/:id", requireCustomer, OrderController.getOne);
+router.patch("/:id/cancel", requireCustomer, OrderController.cancel);
 
 // Admin routes
 router.get("/admin/all", requireAdmin, OrderController.adminList);

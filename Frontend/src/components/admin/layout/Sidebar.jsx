@@ -1,6 +1,6 @@
 import { ChevronsLeft, ChevronsRight, X } from "lucide-react";
 import { SidebarNav } from "./SidebarNav";
-import logo from "../../../assets/logo.png";
+import logo from "../../../assets/Logo.png";
 
 const LOGO_SRC = logo;
 

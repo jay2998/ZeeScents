@@ -1,4 +1,6 @@
 import pool from "./connection.js";
+import { withTransaction } from "../utils/transaction.js";
+import { InventoryService } from "../modules/inventory/inventory.service.js";
 
 const image = (id) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=900&q=85`;
 
@@ -17,10 +19,15 @@ async function seed() {
       const [categories] = await pool.query("SELECT id FROM categories WHERE slug = ?", [p.category_slug]);
       const category_id = categories.length > 0 ? categories[0].id : null;
       
-      await pool.query(
-        "INSERT INTO products (name, slug, description, price, stock_quantity, status, image_url, category_id) VALUES (?, ?, ?, ?, ?, 'active', ?, ?) ON DUPLICATE KEY UPDATE stock_quantity=100",
-        [p.title, p.slug, p.description, p.price, 100, p.img, category_id]
-      );
+      // Existing products are left alone; new ones get their opening stock
+      // through the stock card so the inventory ledger stays balanced.
+      await withTransaction(async (connection) => {
+        const [result] = await connection.query(
+          "INSERT IGNORE INTO products (name, slug, description, price, stock_quantity, status, image_url, category_id) VALUES (?, ?, ?, ?, 0, 'active', ?, ?)",
+          [p.title, p.slug, p.description, p.price, p.img, category_id]
+        );
+        if (result.affectedRows === 1) await InventoryService.opening(connection, result.insertId, 100, 0);
+      });
     }
     console.log("Products seeded successfully.");
   } catch (error) {

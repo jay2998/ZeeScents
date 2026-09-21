@@ -42,7 +42,7 @@ const Login = () => {
       return;
     }
     dispatch(closeAuth());
-    navigate(result.payload.user?.role?.toLowerCase() === "admin" ? "/adminDashboard" : "/dashboard");
+    navigate("/dashboard");
   }
   return (
     <>

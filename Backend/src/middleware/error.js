@@ -1,7 +1,11 @@
 import { sendError } from "../utils/response.js";
 
 export const errorHandler = (err, req, res, next) => {
-  console.error("Error:", err);
+  // Expected refusals (bad input, not found, not allowed) get one line;
+  // only real failures get the full stack.
+  const expected = err.status >= 400 && err.status < 500;
+  if (expected) console.warn(`${req.method} ${req.originalUrl} → ${err.status}: ${err.message}`);
+  else console.error("Error:", err);
 
   // Handle specific database errors (like duplicates)
   if (err.code === "ER_DUP_ENTRY") {

@@ -1,14 +1,21 @@
 import pool from "../../config/db.js";
 
-const SETTINGS_SECTIONS = ["store", "shipping", "tax", "notifications", "returns"];
+const SETTINGS_SECTIONS = ["store", "shipping", "tax", "notifications", "returns", "inventory"];
 
 export class AdminService {
   static async overview() {
+    // Revenue is what customers paid for orders that weren't cancelled,
+    // less every refund and store credit given back on returns.
     const [[orderStats]] = await pool.query(
-      "SELECT COUNT(*) AS orderCount, COALESCE(SUM(total_amount), 0) AS revenue FROM orders WHERE status <> 'cancelled'"
+      `SELECT COUNT(*) AS orderCount,
+              COALESCE(SUM(total_amount), 0) - (SELECT COALESCE(SUM(amount), 0) FROM refunds WHERE status = 'completed' AND return_id IS NOT NULL) AS revenue
+       FROM orders WHERE status <> 'cancelled'`
     );
+    const [[setting]] = await pool.query("SELECT setting_value FROM store_settings WHERE setting_key = 'inventory'");
+    const inventory = typeof setting?.setting_value === "string" ? JSON.parse(setting.setting_value) : setting?.setting_value || {};
     const [[productStats]] = await pool.query(
-      "SELECT COUNT(*) AS productCount, SUM(stock_quantity <= 5) AS lowStock FROM products WHERE status <> 'archived'"
+      "SELECT COUNT(*) AS productCount, COALESCE(SUM(stock_quantity <= ?), 0) AS lowStock FROM products WHERE status <> 'archived'",
+      [Number(inventory.lowStockThreshold ?? 5)]
     );
     const [[customerStats]] = await pool.query(
       "SELECT COUNT(*) AS customerCount FROM users WHERE role = 'customer'"
@@ -53,6 +60,14 @@ export class AdminService {
       const err = new Error("Invalid settings section");
       err.status = 400;
       throw err;
+    }
+    if (section === "inventory") {
+      const hold = Math.round(Number(values?.unpaidHoldMinutes));
+      const threshold = Math.round(Number(values?.lowStockThreshold));
+      values = {
+        unpaidHoldMinutes: Number.isFinite(hold) ? Math.min(1440, Math.max(10, hold)) : 60,
+        lowStockThreshold: Number.isFinite(threshold) ? Math.max(0, threshold) : 5,
+      };
     }
     await pool.query(
       "INSERT INTO store_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",

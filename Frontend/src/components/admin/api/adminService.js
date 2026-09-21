@@ -1,4 +1,5 @@
-import apiClient from "../../../api/apiClient";
+import apiClient from "./adminApiClient";
+import { updateAdminUser } from "../auth/adminSession";
 
 const data = async (request) => (await request).data?.data;
 const slugify = (value) => String(value || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
@@ -60,7 +61,12 @@ export async function saveProduct(product, { onProgress } = {}) {
   // a missing/empty discount_type as "no discount" either way.
   payload.append("discount_type", product.discount_type || "");
   payload.append("discount_value", product.discount_type && product.discount_value !== "" && product.discount_value != null ? Number(product.discount_value) : "");
-  payload.append("stock_quantity", Number(product.stock));
+  // Stock is only set when a product is created (its opening stock); after
+  // that it changes through Inventory → Stock / Purchases.
+  if (!product.id) {
+    payload.append("stock_quantity", Number(product.stock) || 0);
+    payload.append("unit_cost", Number(product.unit_cost) || 0);
+  }
   payload.append("is_returnable", product.is_returnable === false ? "false" : "true");
   payload.append("status", product.status === "draft" ? "draft" : product.status === "archived" ? "archived" : "active");
   if (category?.id) payload.append("category_id", category.id);
@@ -147,10 +153,39 @@ export async function returnAction(id, action, body = {}) {
   const [method, path] = routes[action];
   return data(apiClient[method](`/returns/admin/${id}/${path}`, body));
 }
+// The signed-in admin's own profile (Settings → Account)
+export async function getAdminProfile() { return (await apiClient.get("/users/me")).data; }
+export async function updateAdminProfile(profile) {
+  const result = (await apiClient.put("/users/me", profile)).data;
+  if (result?.user) updateAdminUser({ first_name: result.user.firstName, last_name: result.user.lastName, email: result.user.email });
+  return result;
+}
+export async function changeAdminPassword(passwords) { return (await apiClient.put("/users/me/password", passwords)).data; }
+
+// Inventory
+export async function getStock() { return data(apiClient.get("/inventory/stock")); }
+export async function getStockMovements(productId, page = 1) { return (await apiClient.get(`/inventory/products/${productId}/movements`, { params: { page, limit: 50 } })).data?.data; }
+export async function adjustStock(productId, body) { return data(apiClient.post(`/inventory/products/${productId}/adjust`, body)); }
+export async function setUnitCost(productId, unit_cost) { return data(apiClient.patch(`/inventory/products/${productId}/cost`, { unit_cost })); }
+export async function getPurchases() { return data(apiClient.get("/inventory/purchases")); }
+export async function createPurchase(body) { return data(apiClient.post("/inventory/purchases", body)); }
+export async function payPurchase(id, body) { return data(apiClient.patch(`/inventory/purchases/${id}/pay`, body)); }
+export async function reconcileStock() { return data(apiClient.get("/inventory/reconcile")); }
+
+// Finance
+export async function getFinanceSummary(range) { return data(apiClient.get("/finance/summary", { params: range })); }
+export async function getCashLedger(params) { return data(apiClient.get("/finance/ledger", { params })); }
+export async function getUnsettledCod() { return data(apiClient.get("/finance/cod/unsettled")); }
+export async function getRemittances() { return data(apiClient.get("/finance/cod/remittances")); }
+export async function recordRemittance(body) { return data(apiClient.post("/finance/cod/remittances", body)); }
+export async function getRefundsDue() { return data(apiClient.get("/finance/refunds/due")); }
+export async function completeRefund(id, body) { return data(apiClient.post(`/finance/refunds/${id}/complete`, body)); }
+export async function getOrderMoney(orderId) { return data(apiClient.get(`/finance/orders/${orderId}`)); }
+
 export async function getPayments() { return data(apiClient.get("/payments/admin/all")); }
 export async function verifyPayment(id, approve) { return data(apiClient.patch(`/payments/admin/${id}/verify`, { approve })); }
 
-const defaultSettings = { store: { name: "ZeeScents", supportEmail: "", phone: "", address: "" }, shipping: { flatRate: 200, freeThreshold: 0, codEnabled: true }, tax: { taxPercent: 0, taxInclusive: true }, notifications: { orderEmails: true, orderEmailRecipient: "", lowStockAlerts: true, marketingEmails: false }, returns: { windowDays: 30, shipByDays: 14, returnAddress: "", instructions: "", storeCreditBonusPercent: 0 } };
+const defaultSettings = { store: { name: "ZeeScents", supportEmail: "", phone: "", address: "" }, shipping: { flatRate: 200, freeThreshold: 0, codEnabled: true }, tax: { taxPercent: 0, taxInclusive: true }, notifications: { orderEmails: true, orderEmailRecipient: "", lowStockAlerts: true, marketingEmails: false }, returns: { windowDays: 30, shipByDays: 14, returnAddress: "", instructions: "", storeCreditBonusPercent: 0 }, inventory: { unpaidHoldMinutes: 60, lowStockThreshold: 5 } };
 // One level deeper than a plain spread — a section (or a nested key within
 // it, like payment.jazzcash) saved in an earlier/partial shape shouldn't
 // wipe out the rest of that section's defaults and crash the form.

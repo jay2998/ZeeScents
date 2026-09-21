@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
-import { useDispatch, useSelector } from "react-redux";
-import { logout } from "../../../features/auth/authSlice";
+import { clearAdminSession, getAdminUser } from "../auth/adminSession";
 import { DesktopSidebar, MobileDrawer } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { ToastProvider } from "../components/ui/Toast";
@@ -12,12 +11,13 @@ export const AdminLayout = () => {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
   const navigate = useNavigate();
-  const dispatch = useDispatch();
-  const user = useSelector((state) => state.auth.user);
+  const user = getAdminUser();
 
+  // Signs out of the admin panel only; a shop session in the same browser
+  // is untouched.
   const handleLogout = () => {
-    dispatch(logout());
-    navigate("/");
+    clearAdminSession();
+    navigate("/admin/login", { replace: true });
   };
 
   const toggleTheme = () => setIsDarkMode((prev) => !prev);

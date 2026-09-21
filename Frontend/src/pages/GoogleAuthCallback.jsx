@@ -18,7 +18,7 @@ export default function GoogleAuthCallback() {
       try {
         const result = await exchangeGoogleLoginCode(code);
         dispatch(completeGoogleLogin(result));
-        navigate(result.user?.role?.toLowerCase() === "admin" ? "/adminDashboard" : "/dashboard", { replace: true });
+        navigate("/dashboard", { replace: true });
       } catch (requestError) {
         setMessage(requestError.response?.data?.message || "Google sign-in could not be completed.");
       }

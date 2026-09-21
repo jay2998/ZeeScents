@@ -1,6 +1,7 @@
 import pool from "../../config/db.js";
 import { withTransaction } from "../../utils/transaction.js";
 import { addOrderEvent } from "../../utils/orderEvents.js";
+import { recordCash } from "../finance/ledger.js";
 import { CHARGE_TIMEOUT_MS, chargeWallet, inquire, jazzCashEnabled, newTxnRef, outcomeOf } from "./jazzcash.js";
 
 const STALE_AFTER_MS = 5 * 60 * 1000;
@@ -24,6 +25,10 @@ async function settleJazzCash(payment, txnRef, outcome, result) {
     );
     if (update.affectedRows === 1 && outcome === "paid") {
       await addOrderEvent(connection, payment.order_id, { actor: "system", type: "paid", message: "Payment received via JazzCash." });
+      await recordCash(connection, {
+        type: "sale_payment", direction: "in", amount: Number(payment.amount), account: "jazzcash",
+        refType: "payment", refId: payment.id, orderId: payment.order_id, note: `JazzCash ${result?.pp_RetreivalReferenceNo || txnRef}`,
+      });
       if (orders[0]?.status === "pending") {
         await connection.query("UPDATE orders SET status = 'processing', confirmed_at = NOW() WHERE id = ?", [payment.order_id]);
         await addOrderEvent(connection, payment.order_id, { actor: "system", type: "confirmed", message: "Order confirmed — we're preparing it for shipping." });
@@ -111,7 +116,7 @@ export class PaymentService {
     return settleJazzCash(payment, payment.gateway_reference, outcome, result);
   }
 
-  static async adminVerify(paymentId, approve) {
+  static async adminVerify(paymentId, approve, adminId = null) {
     const [lookup] = await pool.query("SELECT order_id FROM payments WHERE id = ?", [paymentId]);
     if (!lookup[0]) throw Object.assign(new Error("Payment not found"), { status: 404 });
 
@@ -126,11 +131,23 @@ export class PaymentService {
       if (!payment) throw Object.assign(new Error("Payment not found"), { status: 404 });
       if (payment.status !== "submitted")
         throw Object.assign(new Error("This payment has already been reviewed"), { status: 409 });
-      if (approve && order?.status === "cancelled")
-        throw Object.assign(new Error("This order was cancelled, so its payment can't be approved"), { status: 409 });
-
-      const newStatus = approve ? "paid" : "failed";
+      // Money that arrives for an order already cancelled is still money
+      // received: it is recorded, and the refund is queued (Finance →
+      // Refunds owed).
+      const cancelled = order?.status === "cancelled";
+      const newStatus = approve ? (cancelled ? "refund_due" : "paid") : "failed";
       await connection.query("UPDATE payments SET status = ?, verified_at = NOW() WHERE id = ?", [newStatus, payment.id]);
+      if (approve) {
+        await recordCash(connection, {
+          type: "sale_payment", direction: "in", amount: Number(payment.amount),
+          account: payment.method === "easypaisa" ? "easypaisa" : "jazzcash",
+          refType: "payment", refId: payment.id, orderId: payment.order_id,
+          note: payment.transaction_id ? `Transfer ${payment.transaction_id}` : "Manual transfer", createdBy: adminId,
+        });
+        if (cancelled) {
+          await connection.query("INSERT INTO refunds (order_id, amount, status) VALUES (?, ?, 'due')", [payment.order_id, payment.amount]);
+        }
+      }
       if (approve && order?.status === "pending") {
         await connection.query("UPDATE orders SET status = 'processing' WHERE id = ?", [order.id]);
       }

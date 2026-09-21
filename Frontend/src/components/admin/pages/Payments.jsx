@@ -33,8 +33,8 @@ export const Payments = () => {
   const decide = async (payment, approve) => {
     setBusyId(payment.id);
     try {
-      await verifyPayment(payment.id, approve);
-      setData((prev) => prev.map((p) => (p.id === payment.id ? { ...p, status: approve ? "paid" : "failed" } : p)));
+      const result = await verifyPayment(payment.id, approve);
+      setData((prev) => prev.map((p) => (p.id === payment.id ? { ...p, status: result?.status || (approve ? "paid" : "failed") } : p)));
       push(approve ? `Payment #${payment.id} confirmed.` : `Payment #${payment.id} marked failed.`, approve ? "success" : "error");
     } catch {
       push("Couldn't update this payment.", "error");
