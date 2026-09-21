@@ -29,6 +29,17 @@ export const payWithJazzCashRequest = async (orderId, { paymentToken, mobile, cn
   return response.data.data;
 };
 
+// DEMO ONLY (JAZZCASH_ENV=demo). Stands in for the customer entering their
+// MPIN on their phone; 404s when the real gateway is configured.
+export const approveJazzCashDemoRequest = async (orderId, { paymentToken, mpin, decline = false }) => {
+  const response = await apiClient.post(`/payments/${orderId}/jazzcash/demo-approve`, {
+    payment_token: paymentToken,
+    mpin,
+    decline,
+  });
+  return response.data.data;
+};
+
 export const jazzCashStatusRequest = async (orderId, paymentToken) => {
   const response = await apiClient.get(`/payments/${orderId}/jazzcash/status`, {
     params: { token: paymentToken },

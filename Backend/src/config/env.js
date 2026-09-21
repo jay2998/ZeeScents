@@ -51,9 +51,24 @@ export const config = {
     clientSecret: process.env.CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || "",
   },
   jazzCash: (() => {
-    const live = String(process.env.JAZZCASH_ENV || "sandbox").toLowerCase() === "production";
+    const mode = String(process.env.JAZZCASH_ENV || "sandbox").toLowerCase();
+    const live = mode === "production";
+    // JAZZCASH_ENV=demo stands in for the gateway while we wait on real
+    // sandbox credentials: nothing leaves the server and any well-formed
+    // wallet number is approved. It is for showing the flow, never for
+    // taking money — see jazzcashDemo.js.
+    const demo = mode === "demo";
+    if (demo) {
+      console.warn("[jazzcash] DEMO MODE — payments are simulated and always approve. Do not deploy with JAZZCASH_ENV=demo.");
+    }
     const host = live ? "https://payments.jazzcash.com.pk" : "https://sandbox.jazzcash.com.pk";
     return {
+      demo,
+      // In demo mode only this one wallet is approved, so the simulated
+      // gateway can sit on a public site without a passer-by being able to
+      // fake a paid order with their own number.
+      demoMobile: (process.env.JAZZCASH_DEMO_MOBILE || "03064423884").replace(/\D/g, ""),
+      demoCnic: (process.env.JAZZCASH_DEMO_CNIC || "123456").replace(/\D/g, ""),
       merchantId: process.env.JAZZCASH_MERCHANT_ID || "",
       password: process.env.JAZZCASH_PASSWORD || "",
       integritySalt: process.env.JAZZCASH_INTEGRITY_SALT || "",

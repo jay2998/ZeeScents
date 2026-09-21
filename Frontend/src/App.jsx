@@ -96,11 +96,11 @@ const App = () => {
                 <Orders/>
               </ProtectedRoute>
           }/>
-          <Route path="/orders/:orderId" element={
-              <ProtectedRoute>
-                <OrderDetail/>
-              </ProtectedRoute>
-          }/>
+          {/* Not guarded: guests who checked out without an account follow
+              the "Track this order" link here from the confirmation page.
+              OrderDetail serves both — signed-in shoppers load their order
+              list, guests read the order they just placed. */}
+          <Route path="/orders/:orderId" element={<OrderDetail/>}/>
         </Route>
 
         <Route path="/dashboard" element={

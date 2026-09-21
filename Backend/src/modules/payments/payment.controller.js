@@ -30,6 +30,18 @@ export class PaymentController {
     }
   }
 
+  static async demoApproveMpin(req, res) {
+    try {
+      const result = await PaymentService.demoApproveMpin(req.params.orderId, req.body.payment_token, {
+        mpin: req.body.mpin,
+        decline: Boolean(req.body.decline),
+      });
+      return sendSuccess(res, result);
+    } catch (err) {
+      res.status(err.status || 500).json({ success: false, message: err.status ? err.message : "Could not approve payment" });
+    }
+  }
+
   static async adminVerify(req, res, next) {
     try {
       const result = await PaymentService.adminVerify(req.params.id, !!req.body.approve, req.user?.id);

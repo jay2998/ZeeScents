@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { config } from "../../config/env.js";
+import { demoCharge, demoInquire, demoRefund } from "./jazzcashDemo.js";
 
 // JazzCash expects yyyyMMddHHmmss in Pakistan time (UTC+5, no DST).
 const pktStamp = (date) =>
@@ -19,9 +20,16 @@ export function secureHash(fields, salt) {
 export const CHARGE_TIMEOUT_MS = 100_000;
 
 export const jazzCashEnabled = () => {
-  const { merchantId, password, integritySalt } = config.jazzCash;
+  const { demo, merchantId, password, integritySalt } = config.jazzCash;
+  if (demo) return true;
   return Boolean(merchantId && password && integritySalt);
 };
+
+// The real gateway holds the charge request open while the customer finds
+// their phone, so the status poll waits that long before inquiring rather
+// than racing it. The demo gateway answers at once, so there is nothing to
+// wait for and the first poll can inquire.
+export const settleWindowMs = () => (config.jazzCash.demo ? 0 : CHARGE_TIMEOUT_MS);
 
 async function post(url, fields) {
   const body = { ...fields, pp_SecureHash: secureHash(fields, config.jazzCash.integritySalt) };
@@ -40,6 +48,7 @@ export function newTxnRef(orderId) {
 }
 
 export function chargeWallet({ txnRef, amount, orderId, mobile, cnic }) {
+  if (config.jazzCash.demo) return demoCharge({ txnRef, amount, orderId, mobile, cnic });
   const now = new Date();
   const { merchantId, password, walletUrl } = config.jazzCash;
   return post(walletUrl, {
@@ -61,6 +70,7 @@ export function chargeWallet({ txnRef, amount, orderId, mobile, cnic }) {
 }
 
 export function inquire(txnRef) {
+  if (config.jazzCash.demo) return demoInquire(txnRef);
   const { merchantId, password, inquiryUrl } = config.jazzCash;
   return post(inquiryUrl, { pp_TxnRefNo: txnRef, pp_MerchantID: merchantId, pp_Password: password });
 }
@@ -85,15 +95,17 @@ export function outcomeOf(result, { inquiry = false } = {}) {
 // enabled on the JazzCash merchant account; wallet refunds also need the
 // merchant MPIN (JAZZCASH_MERCHANT_MPIN).
 export async function refundTransaction({ txnRef, amount }) {
-  const { merchantId, password, refundUrl, merchantMpin } = config.jazzCash;
-  const result = await post(refundUrl, {
-    pp_TxnRefNo: txnRef,
-    pp_Amount: String(Math.round(Number(amount) * 100)),
-    pp_TxnCurrency: "PKR",
-    pp_MerchantID: merchantId,
-    pp_Password: password,
-    pp_MerchantMPIN: merchantMpin,
-  });
+  const { merchantId, password, refundUrl, merchantMpin, demo } = config.jazzCash;
+  const result = demo
+    ? await demoRefund({ txnRef })
+    : await post(refundUrl, {
+        pp_TxnRefNo: txnRef,
+        pp_Amount: String(Math.round(Number(amount) * 100)),
+        pp_TxnCurrency: "PKR",
+        pp_MerchantID: merchantId,
+        pp_Password: password,
+        pp_MerchantMPIN: merchantMpin,
+      });
   return {
     ok: String(result?.pp_ResponseCode) === "000",
     message: result?.pp_ResponseMessage || "",

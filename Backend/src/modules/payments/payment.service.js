@@ -2,7 +2,9 @@ import pool from "../../config/db.js";
 import { withTransaction } from "../../utils/transaction.js";
 import { addOrderEvent } from "../../utils/orderEvents.js";
 import { recordCash } from "../finance/ledger.js";
-import { CHARGE_TIMEOUT_MS, chargeWallet, inquire, jazzCashEnabled, newTxnRef, outcomeOf } from "./jazzcash.js";
+import { config } from "../../config/env.js";
+import { chargeWallet, inquire, jazzCashEnabled, newTxnRef, outcomeOf, settleWindowMs } from "./jazzcash.js";
+import { demoApprove, demoDecline } from "./jazzcashDemo.js";
 
 const STALE_AFTER_MS = 5 * 60 * 1000;
 const httpError = (message, status) => Object.assign(new Error(message), { status });
@@ -11,7 +13,10 @@ const httpError = (message, status) => Object.assign(new Error(message), { statu
 // under this reference can be settled, so a late or repeated answer can't
 // overwrite a newer attempt.
 async function settleJazzCash(payment, txnRef, outcome, result) {
-  const message = String(result?.pp_ResponseMessage || "").slice(0, 255) || null;
+  // An inquiry's own pp_ResponseMessage only says the lookup worked; the
+  // payment's fate is in pp_PaymentResponseMessage. A charge reply has just
+  // the one message, so it falls through.
+  const message = String(result?.pp_PaymentResponseMessage || result?.pp_ResponseMessage || "").slice(0, 255) || null;
   if (outcome === "pending") return { status: "processing" };
 
   return withTransaction(async (connection) => {
@@ -42,7 +47,18 @@ async function settleJazzCash(payment, txnRef, outcome, result) {
 
 export class PaymentService {
   static getAccounts() {
-    return { jazzcash: { online: jazzCashEnabled() } };
+    // `demo` is sent on so the checkout page can label the simulated flow
+    // plainly and stand in for the customer's handset. The demo wallet is a
+    // made-up credential, not a secret — the form shows it so whoever is
+    // running the demo knows what to type.
+    const { demo, demoMobile, demoCnic } = config.jazzCash;
+    return {
+      jazzcash: {
+        online: jazzCashEnabled(),
+        demo,
+        ...(demo ? { demoMobile, demoCnic } : {}),
+      },
+    };
   }
 
   static async findGatewayPayment(orderId, paymentToken) {
@@ -99,7 +115,7 @@ export class PaymentService {
     if (payment.status !== "processing") return { status: payment.status === "pending" ? "pending" : "failed" };
     // The charge request itself may still be waiting on the customer's MPIN;
     // let it settle the payment rather than racing it with an inquiry.
-    if (payment.age_seconds * 1000 < CHARGE_TIMEOUT_MS) return { status: "processing" };
+    if (payment.age_seconds * 1000 < settleWindowMs()) return { status: "processing" };
 
     let result;
     try {
@@ -114,6 +130,24 @@ export class PaymentService {
     // another attempt.
     if (outcome === "pending" && payment.age_seconds * 1000 > STALE_AFTER_MS) outcome = "failed";
     return settleJazzCash(payment, payment.gateway_reference, outcome, result);
+  }
+
+  // DEMO ONLY. Stands in for the customer entering their MPIN on their phone,
+  // so the flow can be shown before the real sandbox is available. It only
+  // flips the stand-in gateway's answer — the payment is still settled by the
+  // ordinary status poll running the ordinary code.
+  static async demoApproveMpin(orderId, paymentToken, { mpin, decline = false }) {
+    if (!config.jazzCash.demo) throw httpError("Not found", 404);
+    const payment = await PaymentService.findGatewayPayment(orderId, paymentToken);
+    if (payment.status === "paid") return { status: "paid" };
+    if (payment.status !== "processing") throw httpError("This payment is not awaiting approval", 409);
+
+    const answered = decline
+      ? demoDecline(payment.gateway_reference)
+      : demoApprove(payment.gateway_reference, mpin);
+    if (!answered.ok) throw httpError(answered.message, 400);
+    // Settle straight away so the demo doesn't sit on a poll interval.
+    return PaymentService.jazzCashStatus(orderId, paymentToken);
   }
 
   static async adminVerify(paymentId, approve, adminId = null) {

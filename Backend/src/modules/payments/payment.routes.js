@@ -18,6 +18,10 @@ const walletChargeLimiter = rateLimit({
 router.get("/accounts", PaymentController.getAccounts);
 router.post("/:orderId/jazzcash/pay", walletChargeLimiter, PaymentController.payJazzCash);
 router.get("/:orderId/jazzcash/status", PaymentController.jazzCashStatus);
+// DEMO ONLY — 404s unless JAZZCASH_ENV=demo. Stands in for the MPIN prompt on
+// the customer's phone while we wait on real sandbox credentials. Not rate
+// limited: it pushes nothing to a real phone, and a 429 mid-demo helps nobody.
+router.post("/:orderId/jazzcash/demo-approve", PaymentController.demoApproveMpin);
 
 router.get("/admin/all", requireAuth, requireAdmin, PaymentController.adminList);
 router.patch("/admin/:id/verify", requireAuth, requireAdmin, PaymentController.adminVerify);

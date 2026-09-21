@@ -117,7 +117,9 @@ const OrderSuccess = () => {
                 <div className="flex flex-1 items-center justify-between">
                   <div>
                     <p className="text-sm font-medium text-black">
-                      {item.title}
+                      {/* Cart lines carry `name`; orders read back from the
+                          API carry `title`. */}
+                      {item.title || item.name}
                     </p>
 
                     <p className="text-xs text-black/50">

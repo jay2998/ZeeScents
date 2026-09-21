@@ -11,6 +11,9 @@ export default function useJazzCashPayment({ onPaid }) {
   const [phase, setPhase] = useState("idle");
   const [error, setError] = useState("");
   const pollTimer = useRef(null);
+  // The charge in flight, so an answer arriving from outside the poll loop
+  // (the demo handset approving) can be settled against it.
+  const active = useRef(null);
 
   useEffect(() => () => clearTimeout(pollTimer.current), []);
 
@@ -42,10 +45,19 @@ export default function useJazzCashPayment({ onPaid }) {
     }, POLL_MS);
   };
 
+  // Settle a result that reached us outside the poll loop, and drop the
+  // pending poll so the two can't both act on the same charge.
+  const resolve = (result) => {
+    if (!active.current) return;
+    clearTimeout(pollTimer.current);
+    handleResult(result, active.current.order, active.current.startedAt);
+  };
+
   const charge = async (order, { mobile, cnic }) => {
     setError("");
     setPhase("approving");
     const startedAt = Date.now();
+    active.current = { order, startedAt };
     try {
       handleResult(await payWithJazzCashRequest(order.orderId, { paymentToken: order.paymentToken, mobile, cnic }), order, startedAt);
     } catch (err) {
@@ -55,5 +67,5 @@ export default function useJazzCashPayment({ onPaid }) {
     }
   };
 
-  return { phase, error, busy: phase !== "idle", charge };
+  return { phase, error, busy: phase !== "idle", charge, resolve, fail };
 }

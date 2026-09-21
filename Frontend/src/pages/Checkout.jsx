@@ -2,13 +2,17 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { ArrowLeft, Banknote, ChevronDown, Loader2, Lock, ShieldCheck, Smartphone } from "lucide-react";
+import { AnimatePresence } from "framer-motion";
 import { placeOrderThunk } from "../features/orders/ordersThunks";
-import { getPaymentAccountsRequest } from "../api/ordersApi";
+import { approveJazzCashDemoRequest, getPaymentAccountsRequest } from "../api/ordersApi";
 import { validatePromoRequest } from "../api/promotionsApi";
 import { formatPrice } from "../utils/price";
 import { resolveImg } from "../utils/resolveImg";
 import { useShipping } from "../utils/shipping";
 import useJazzCashPayment from "../components/checkout/useJazzCashPayment";
+import OrderReviewModal from "../components/checkout/OrderReviewModal";
+import JazzCashMpinDialog from "../components/checkout/JazzCashMpinDialog";
+import JazzCashLogo from "../components/checkout/JazzCashLogo";
 import logo from "../assets/Logo.png";
 import { Label, SectionTitle, SYSTEM_FONT, inputGrouped, inputSingle } from "../components/ui/formStyles";
 
@@ -36,6 +40,12 @@ const Checkout = () => {
   const [wallet, setWallet] = useState({ mobile: "", cnic: "" });
 
   const [jazzCashOnline, setJazzCashOnline] = useState(false);
+  // The gateway is being simulated (JAZZCASH_ENV=demo): the MPIN prompt is
+  // drawn on screen instead of reaching a phone.
+  const [jazzCashDemo, setJazzCashDemo] = useState(false);
+  // The one wallet the simulated gateway approves; shown on the form so the
+  // demo can be driven without guessing.
+  const [demoWallet, setDemoWallet] = useState(null);
   const [chosenMethod, setChosenMethod] = useState(null);
   const paymentMethod = chosenMethod || (jazzCashOnline ? "jazzcash" : "cod");
   const methods = jazzCashOnline ? ["jazzcash", "cod"] : ["cod"];
@@ -43,6 +53,8 @@ const Checkout = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [summaryOpen, setSummaryOpen] = useState(false);
+  // Last stop before the order is created — see `submit` / `confirmOrder`.
+  const [reviewOpen, setReviewOpen] = useState(false);
 
   // One idempotency key per checkout visit, reused if "Pay" is pressed
   // again — the server then returns the order it already placed.
@@ -67,7 +79,13 @@ const Checkout = () => {
 
   useEffect(() => {
     getPaymentAccountsRequest()
-      .then((data) => setJazzCashOnline(Boolean(data?.jazzcash?.online)))
+      .then((data) => {
+        setJazzCashOnline(Boolean(data?.jazzcash?.online));
+        setJazzCashDemo(Boolean(data?.jazzcash?.demo));
+        if (data?.jazzcash?.demoMobile) {
+          setDemoWallet({ mobile: data.jazzcash.demoMobile, cnic: data.jazzcash.demoCnic });
+        }
+      })
       .catch(() => setJazzCashOnline(false));
   }, []);
 
@@ -146,23 +164,68 @@ const Checkout = () => {
     }
   };
 
-  const submit = async (event) => {
+  // The form's own validation has passed by the time this runs, so the review
+  // modal always shows a complete order. Nothing is placed here.
+  const submit = (event) => {
     event.preventDefault();
     setSubmitError("");
 
-    let order = placed;
-    if (!order) {
-      const summary = { ...view, items: cartItems };
-      const result = await placeOrder();
-      if (!result) return;
-      if (paymentMethod === "cod") {
-        navigate("/order-success/" + result.orderId);
-        return;
-      }
-      order = { orderId: result.orderId, paymentToken: result.payment.token, summary };
-      setPlaced(order);
+    // The order already exists and only its payment is being retried — there
+    // is nothing left to review.
+    if (placed) {
+      jazzCash.charge(placed, wallet);
+      return;
     }
+    setReviewOpen(true);
+  };
+
+  // Confirmed in the review modal: from here the order is real.
+  const confirmOrder = async () => {
+    const summary = { ...view, items: cartItems };
+    const result = await placeOrder();
+    if (!result) {
+      setReviewOpen(false);
+      return;
+    }
+    setReviewOpen(false);
+    if (paymentMethod === "cod") {
+      navigate("/order-success/" + result.orderId);
+      return;
+    }
+    const order = { orderId: result.orderId, paymentToken: result.payment.token, summary };
+    setPlaced(order);
     jazzCash.charge(order, wallet);
+  };
+
+  // Stands in for the customer approving the charge on their phone. The
+  // backend settles it through the ordinary status path and hands back the
+  // same result the poll would have seen.
+  const approveDemoMpin = async (mpin) => {
+    try {
+      const result = await approveJazzCashDemoRequest(placed.orderId, {
+        paymentToken: placed.paymentToken,
+        mpin,
+      });
+      // Let the handset's approved tick land before the page moves on.
+      setTimeout(() => jazzCash.resolve(result), 900);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, message: err.response?.data?.message };
+    }
+  };
+
+  // Dismissing the prompt declines the charge, which settles the payment back
+  // to 'pending' so the order can be paid again.
+  const cancelDemoMpin = async () => {
+    try {
+      await approveJazzCashDemoRequest(placed.orderId, {
+        paymentToken: placed.paymentToken,
+        decline: true,
+      });
+    } catch {
+      // Already settled or gone — the message below is right either way.
+    }
+    jazzCash.fail("Payment cancelled. You can try again.");
   };
 
   if (!cartItems.length && !placed) {
@@ -182,8 +245,10 @@ const Checkout = () => {
     if (submitting) return "Processing…";
     if (jazzCash.phase === "approving") return "Waiting for approval…";
     if (jazzCash.phase === "confirming") return "Confirming payment…";
-    if (paymentMethod === "cod") return "Place order";
-    return `Pay ${formatPrice(view.total)}`;
+    // The order is placed and only its payment is outstanding.
+    if (placed) return `Pay ${formatPrice(view.total)}`;
+    // Everything else goes through the review step first.
+    return "Review order";
   };
 
   const totalsRow = (label, value, className = "") => (
@@ -195,6 +260,36 @@ const Checkout = () => {
 
   return (
     <div className="min-h-screen bg-white text-[#1a1a1a] antialiased lg:flex" style={{ fontFamily: SYSTEM_FONT }}>
+      <AnimatePresence>
+        {reviewOpen && (
+          <OrderReviewModal
+            key="review"
+            view={view}
+            email={email}
+            address={address}
+            paymentMethod={paymentMethod}
+            methodLabel={METHOD_META[paymentMethod].label}
+            wallet={wallet}
+            submitting={submitting}
+            onConfirm={confirmOrder}
+            onClose={() => setReviewOpen(false)}
+          />
+        )}
+
+        {/* Stands in for the prompt JazzCash would push to the customer's
+            phone. Only ever rendered while the gateway is simulated. */}
+        {jazzCashDemo && placed && jazzCash.busy && (
+          <JazzCashMpinDialog
+            key="mpin"
+            mobile={wallet.mobile}
+            amount={view.total}
+            orderId={placed.orderId}
+            onApprove={approveDemoMpin}
+            onCancel={cancelDemoMpin}
+          />
+        )}
+      </AnimatePresence>
+
       {/* ── Order summary ─────────────────────────────────────────────── */}
       <aside className="border-b border-[#ececef] bg-[#f7f7f8] lg:flex lg:w-1/2 lg:justify-end lg:border-b-0 lg:border-r">
         <div className="mx-auto w-full max-w-[460px] px-5 pb-6 pt-5 sm:px-8 lg:sticky lg:top-0 lg:mx-0 lg:self-start lg:px-12 lg:pb-16 lg:pt-12">
@@ -468,8 +563,12 @@ const Checkout = () => {
                         <Icon size={16} />
                       </span>
                       <span className="flex-1">
-                        <span className="block text-[14px] font-medium">{label}</span>
-                        <span className="block text-[12.5px] text-[#6b6b73]">{hint}</span>
+                        <span className="flex items-center gap-2 text-[14px] font-medium">
+                          {id === "jazzcash" ? <JazzCashLogo height={15} /> : label}
+                        </span>
+                        <span className="block text-[12.5px] text-[#6b6b73]">
+                          {id === "jazzcash" && jazzCashDemo ? "Simulated gateway — no real payment is taken" : hint}
+                        </span>
                       </span>
                     </label>
 
@@ -530,6 +629,20 @@ const Checkout = () => {
                             </div>
                           </div>
                         )}
+
+                        {/* Only this wallet is approved while the gateway is
+                            simulated, so the number is shown rather than
+                            guessed. */}
+                        {demoWallet && !jazzCash.busy && (
+                          <button
+                            type="button"
+                            onClick={() => setWallet({ mobile: demoWallet.mobile, cnic: demoWallet.cnic })}
+                            className="mt-3 w-full rounded-md border border-dashed border-[#e0cfa0] bg-[#fffdf6] px-3 py-2 text-left text-[12px] leading-relaxed text-[#8a6d1f] transition hover:bg-[#fff9ea]"
+                          >
+                            Demo wallet — <b className="tabular-nums">{demoWallet.mobile}</b>, CNIC{" "}
+                            <b className="tabular-nums">{demoWallet.cnic}</b>. Tap to fill.
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -562,7 +675,11 @@ const Checkout = () => {
 
           <div className="mt-10 flex items-center justify-center gap-1.5 border-t border-[#ececef] pt-5 text-[12px] text-[#a3a3a8]">
             <ShieldCheck size={13} />
-            {paymentMethod === "jazzcash" ? "Payments secured by JazzCash — we never see your MPIN" : "Secure checkout"}
+            {paymentMethod === "jazzcash"
+              ? jazzCashDemo
+                ? "JazzCash gateway simulated — no real payment is taken"
+                : "Payments secured by JazzCash — we never see your MPIN"
+              : "Secure checkout"}
           </div>
         </form>
       </main>
