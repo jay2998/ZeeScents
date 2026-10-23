@@ -2,7 +2,9 @@ import { Outlet } from "react-router-dom";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
 import WhatsAppCTA from "./WhatsAppCTA";
+import AIChatCTA from "./AIChatCTA";
 import SmoothScroll from "./SmoothScroll";
+import ScrollToTopButton from "./ScrollToTopButton";
 
 const MainLayout = () => {
   return (
@@ -14,6 +16,8 @@ const MainLayout = () => {
       </main>
       <Footer />
       <WhatsAppCTA />
+      <AIChatCTA />
+      <ScrollToTopButton />
     </div>
   );
 };
