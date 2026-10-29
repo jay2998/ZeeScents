@@ -1,5 +1,4 @@
 import { LuSparkles } from "react-icons/lu";
-import { useMemo } from "react";
 import SampleProduct from "../SampleProduct";
 import SectionHeader from "../SectionHeader";
 import { useSelector } from "react-redux";
@@ -8,18 +7,10 @@ import { useSelector } from "react-redux";
 const ProductSection = () => {
   const products = useSelector((state) => state.products?.items);
   const sectionState = useSelector((state) => state.site.sections.find(s => s.id === "new-arrivals"));
-  
+
   const content = sectionState?.content || {};
 
-  const visibleProducts = useMemo(() => {
-    const allProducts = products || [];
-    const slugs = content?.product_slugs;
-    if (slugs && typeof slugs === 'string') {
-      const slugArray = slugs.split(",").map(s => s.trim()).filter(Boolean);
-      return slugArray.map(slug => allProducts.find(p => p.slug === slug)).filter(Boolean);
-    }
-    return allProducts.slice(0, 6);
-  }, [products, content]);
+  const visibleProducts = products || [];
 
   return (
     <section className="page-section bg-[#f8f8f8]">
