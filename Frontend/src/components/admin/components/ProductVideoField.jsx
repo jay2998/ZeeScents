@@ -153,10 +153,10 @@ export const ProductVideoField = ({ value, onChange, onPlayableChange, onError, 
               </p>
               <p className="text-zs-charcoal/40">MP4, MOV or WEBM · up to {MAX_VIDEO_MB} MB · 1080p recommended</p>
               {meta && orientation === "Landscape" && (
-                <p className="text-amber-700">Landscape works, but a portrait reel fills the gallery better.</p>
+                <p className="text-zs-gold">Landscape works, but a portrait reel fills the gallery better.</p>
               )}
               {meta && meta.duration > LONG_REEL_SECONDS && (
-                <p className="text-amber-700">Shorter reels (15–60 seconds) load faster for shoppers.</p>
+                <p className="text-zs-gold">Shorter reels (15–60 seconds) load faster for shoppers.</p>
               )}
             </>
           )}

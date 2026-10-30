@@ -12,9 +12,9 @@
   --zs-primary: #FF5A1F;       /* accent for alerts/actions that aren't "brand gold" */
   --zs-primary-soft: #FFE7DA;
 
-  --zs-gold: #C6952F;          /* brand gold — primary CTA / active states */
-  --zs-gold-soft: #F5E9CE;
-  --zs-gold-dark: #A6791F;
+  --zs-gold: #800020;          /* brand burgundy — primary CTA / active states */
+  --zs-gold-soft: #F1E1E4;
+  --zs-gold-dark: #5E0018;
 
   --zs-white: #FFFFFF;
   --zs-ink-60: rgba(23, 20, 15, 0.6);
@@ -29,17 +29,21 @@
 }
 
 .zs-root.dark {
+  /* Surfaces are stepped so cards read as raised against the page instead of
+     blending into it (these were previously within ~4 points of each other). */
   --zs-page-bg: #0E0C0A;
   --zs-cream: #0E0C0A;
-  --zs-beige: #17140F;
-  --zs-beige-line: #2A241C;
+  --zs-beige: #191510;
+  --zs-beige-line: #322B22;
   --zs-charcoal: #F1EFEA;
   --zs-charcoal-soft: #A39E96;
-  --zs-white: #1A1611;
+  --zs-white: #221D17;
 
-  --zs-gold: #E0B054;
-  --zs-gold-soft: rgba(224, 176, 84, 0.14);
-  --zs-gold-dark: #C6952F;
+  /* #800020 is unreadable on a near-black surface (1.4:1), so dark mode uses a
+     lightened wine that keeps the burgundy hue at an accessible contrast. */
+  --zs-gold: #C95D72;
+  --zs-gold-soft: #301C22;
+  --zs-gold-dark: #DE8899;
 
   --zs-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -12px rgba(0, 0, 0, 0.5);
 }
@@ -64,9 +68,14 @@
 
 .bg-zs-gold { background: var(--zs-gold); }
 .text-zs-gold { color: var(--zs-gold); }
+.text-zs-gold-dark { color: var(--zs-gold-dark); }
+.accent-zs-gold { accent-color: var(--zs-gold); }
 .border-zs-gold { border-color: var(--zs-gold); }
+.border-zs-gold\/30 { border-color: color-mix(in srgb, var(--zs-gold) 30%, transparent); }
 .bg-zs-gold\/15 { background: var(--zs-gold-soft); }
+.bg-zs-gold\/20 { background: color-mix(in srgb, var(--zs-gold) 20%, transparent); }
 .ring-zs-gold { --tw-ring-color: var(--zs-gold); }
+.ring-zs-gold\/30 { --tw-ring-color: color-mix(in srgb, var(--zs-gold) 30%, transparent); }
 
 .bg-zs-danger { background: var(--zs-danger); }
 .bg-zs-danger\/90 { background: color-mix(in srgb, var(--zs-danger) 90%, transparent); }
@@ -74,6 +83,17 @@
 .bg-zs-charcoal-soft,
 .bg-zs-charcoalSoft { background: var(--zs-charcoal-soft); }
 .shadow-zs { box-shadow: var(--zs-shadow); }
+
+/* Tailwind's `bg-white` is a literal #fff, so every card, panel, input and the
+   sidebar/topbar ignored the theme and stayed white in dark mode while the text
+   around them went light. Bind it to the surface token instead of rewriting all
+   57 call sites. `.zs-knob` is declared after this so toggle knobs stay white. */
+.zs-root .bg-white { background-color: var(--zs-white); }
+.zs-root .bg-white\/90 { background-color: color-mix(in srgb, var(--zs-white) 90%, transparent); }
+.zs-root .bg-white\/60 { background-color: color-mix(in srgb, var(--zs-white) 60%, transparent); }
+
+/* Toggle knobs sit on a colored track and must stay white in both modes. */
+.zs-root .zs-knob { background-color: #FFFFFF; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18); }
 
 .zs-root :focus-visible {
   outline: 2px solid var(--zs-gold);

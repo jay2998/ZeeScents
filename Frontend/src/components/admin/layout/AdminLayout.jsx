@@ -6,10 +6,16 @@ import { Topbar } from "./Topbar";
 import { ToastProvider } from "../components/ui/Toast";
 import "../admin-theme.css";
 
+const THEME_STORAGE_KEY = "zs-admin-theme";
+
 export const AdminLayout = () => {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(() => {
+    const saved = localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved !== null) return saved === "dark";
+    return window.matchMedia("(prefers-color-scheme: dark)").matches;
+  });
   const navigate = useNavigate();
   const user = getAdminUser();
 
@@ -20,7 +26,11 @@ export const AdminLayout = () => {
     navigate("/admin/login", { replace: true });
   };
 
-  const toggleTheme = () => setIsDarkMode((prev) => !prev);
+  const toggleTheme = () => {
+    const next = !isDarkMode;
+    setIsDarkMode(next);
+    localStorage.setItem(THEME_STORAGE_KEY, next ? "dark" : "light");
+  };
 
   return (
     <ToastProvider>

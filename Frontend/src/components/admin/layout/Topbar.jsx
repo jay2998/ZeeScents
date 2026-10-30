@@ -32,13 +32,13 @@ export const Topbar = ({ user, onOpenDrawer, onLogout, isDarkMode, onToggleTheme
       <div className="hidden md:block" />
 
       <div className="flex items-center gap-1.5">
-        {/* <button
+        <button
           aria-label="Toggle theme"
           onClick={onToggleTheme}
           className="rounded-full p-2.5 text-zs-charcoal/60 transition-colors hover:bg-zs-beige hover:text-zs-gold"
         >
           {isDarkMode ? <Sun size={17} /> : <Moon size={17} />}
-        </button> */}
+        </button>
         <button
           type="button"
           onClick={() => navigate(adminPath("notifications"))}

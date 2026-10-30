@@ -23,7 +23,7 @@ export const ToastProvider = ({ children }) => {
         {toasts.map((t) => {
           const Icon = ICONS[t.type] || Info;
           return (
-            <div key={t.id} className={"flex items-start gap-2.5 rounded-xl border bg-white px-4 py-3 text-sm shadow-zs " + (TONES[t.type] || TONES.info)}>
+            <div key={t.id} className={"flex items-start gap-2.5 rounded-xl border bg-[var(--zs-white)] px-4 py-3 text-sm shadow-zs " + (TONES[t.type] || TONES.info)}>
               <Icon size={17} className="mt-0.5 shrink-0" />
               <p className="flex-1 text-zs-charcoal">{t.message}</p>
               <button onClick={() => dismiss(t.id)} aria-label="Dismiss notification" className="text-zs-charcoal/40 hover:text-zs-charcoal">

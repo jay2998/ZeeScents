@@ -1,7 +1,7 @@
 // Central status -> style map. Add new statuses here rather than inline per page.
 const STYLES = {
   // orders
-  pending: "bg-amber-50 text-amber-700 ring-amber-200",
+  pending: "bg-zs-gold/15 text-zs-gold ring-zs-gold/30",
   processing: "bg-blue-50 text-blue-700 ring-blue-200",
   shipped: "bg-violet-50 text-violet-700 ring-violet-200",
   delivered: "bg-emerald-50 text-emerald-700 ring-emerald-200",
@@ -11,18 +11,18 @@ const STYLES = {
   active: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   draft: "bg-zinc-100 text-zinc-600 ring-zinc-200",
   out_of_stock: "bg-red-50 text-red-700 ring-red-200",
-  low_stock: "bg-amber-50 text-amber-700 ring-amber-200",
+  low_stock: "bg-zs-gold/15 text-zs-gold ring-zs-gold/30",
   // payments
   paid: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   failed: "bg-red-50 text-red-700 ring-red-200",
   submitted: "bg-sky-50 text-sky-700 ring-sky-200",
   partially_refunded: "bg-zinc-100 text-zinc-600 ring-zinc-200",
   // fulfillment
-  unconfirmed: "bg-amber-50 text-amber-700 ring-amber-200",
+  unconfirmed: "bg-zs-gold/15 text-zs-gold ring-zs-gold/30",
   unfulfilled: "bg-orange-50 text-orange-700 ring-orange-200",
   in_transit: "bg-violet-50 text-violet-700 ring-violet-200",
   // returns
-  requested: "bg-amber-50 text-amber-700 ring-amber-200",
+  requested: "bg-zs-gold/15 text-zs-gold ring-zs-gold/30",
   shipped_back: "bg-violet-50 text-violet-700 ring-violet-200",
   received: "bg-blue-50 text-blue-700 ring-blue-200",
   completed: "bg-emerald-50 text-emerald-700 ring-emerald-200",
@@ -38,10 +38,10 @@ const STYLES = {
   // money & stock
   refund_due: "bg-red-50 text-red-700 ring-red-200",
   due: "bg-red-50 text-red-700 ring-red-200",
-  unpaid: "bg-amber-50 text-amber-700 ring-amber-200",
+  unpaid: "bg-zs-gold/15 text-zs-gold ring-zs-gold/30",
   in_stock: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   settled: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  with_courier: "bg-amber-50 text-amber-700 ring-amber-200",
+  with_courier: "bg-zs-gold/15 text-zs-gold ring-zs-gold/30",
   reserved: "bg-blue-50 text-blue-700 ring-blue-200",
   released: "bg-zinc-100 text-zinc-600 ring-zinc-200",
   // payment methods

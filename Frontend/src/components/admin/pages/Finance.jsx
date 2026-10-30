@@ -131,7 +131,7 @@ export const Finance = () => {
               <StatCard label="Gross margin" value={loading || !s.sales.net ? "—" : `${Math.round((s.grossProfit / s.sales.net) * 100)}%`} icon={TrendingUp} tone="gold" />
               <StatCard label="Stock value at cost" value={loading ? "—" : formatPrice(s.inventory.value)} icon={Boxes} tone="gold" />
               {!loading && s.inventory.uncosted > 0 && (
-                <p className="flex gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                <p className="flex gap-2 rounded-2xl border-zs-gold/30 bg-zs-gold/15 p-3 text-xs text-zs-gold-dark">
                   <AlertTriangle size={15} className="shrink-0" />
                   {s.inventory.uncosted} product{s.inventory.uncosted === 1 ? " has" : "s have"} no unit cost, so cost of goods and stock value are understated. Set costs on the Stock page.
                 </p>

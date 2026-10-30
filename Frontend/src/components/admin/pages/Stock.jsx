@@ -167,7 +167,7 @@ export const Stock = () => {
         <button
           type="button"
           onClick={() => setLevel("uncosted")}
-          className="mt-5 w-full rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-800 hover:bg-amber-100"
+          className="mt-5 w-full rounded-2xl border-zs-gold/30 bg-zs-gold/15 px-4 py-3 text-left text-sm text-zs-gold-dark hover:bg-zs-gold/20"
         >
           <b>{totals.uncosted} product{totals.uncosted === 1 ? " has" : "s have"} no unit cost.</b> Set what you paid per unit so stock value and profit are accurate.
         </button>
@@ -200,7 +200,7 @@ export const Stock = () => {
           { key: "on_hand", label: "On hand", className: "text-right", render: (p) => <span className="tabular-nums">{p.on_hand}</span> },
           { key: "reserved", label: "Reserved", className: "text-right", render: (p) => <span className="tabular-nums text-zs-charcoal/60">{p.reserved}</span> },
           { key: "available", label: "Available", className: "text-right", render: (p) => <b className="tabular-nums">{p.available}</b> },
-          { key: "avg_cost", label: "Unit cost", className: "text-right", render: (p) => p.avg_cost > 0 ? <span className="tabular-nums">{formatPrice(p.avg_cost)}</span> : <span className="text-amber-700">Not set</span> },
+          { key: "avg_cost", label: "Unit cost", className: "text-right", render: (p) => p.avg_cost > 0 ? <span className="tabular-nums">{formatPrice(p.avg_cost)}</span> : <span className="text-zs-gold">Not set</span> },
           { key: "value", label: "Value", className: "text-right", render: (p) => <span className="tabular-nums">{formatPrice(p.value)}</span> },
           { key: "level", label: "Level", render: (p) => <StatusBadge value={p.level} /> },
           { key: "actions", label: "", className: "text-right", render: (p) => (

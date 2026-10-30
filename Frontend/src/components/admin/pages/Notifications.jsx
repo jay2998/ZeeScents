@@ -87,7 +87,7 @@ const loadNotifications = async () => {
 
 const TONE_STYLES = {
   danger: "bg-red-50 text-red-600",
-  warning: "bg-amber-50 text-amber-600",
+  warning: "bg-zs-gold/15 text-zs-gold",
   info: "bg-sky-50 text-sky-600",
 };
 
