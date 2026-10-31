@@ -46,6 +46,39 @@ async function settleJazzCash(payment, txnRef, outcome, result) {
 }
 
 export class PaymentService {
+  static async adminCreate({ order_id, amount, method, status = "pending", transaction_id }, adminId) {
+    const orderId = Number(order_id);
+    const value = Number(amount);
+    const allowedMethods = ["cod", "jazzcash", "easypaisa"];
+    const allowedStatuses = ["pending", "paid", "failed"];
+    if (!Number.isInteger(orderId) || orderId < 1) throw httpError("Choose an order.");
+    if (!Number.isFinite(value) || value <= 0) throw httpError("Enter a payment amount greater than zero.");
+    if (!allowedMethods.includes(method)) throw httpError("Choose a valid payment method.");
+    if (!allowedStatuses.includes(status)) throw httpError("Choose a valid payment status.");
+    return withTransaction(async (connection) => {
+      const [[order]] = await connection.query("SELECT id FROM orders WHERE id = ? FOR UPDATE", [orderId]);
+      if (!order) throw httpError("Order not found.", 404);
+      const [created] = await connection.query(
+        `INSERT INTO payments (order_id, amount, method, status, transaction_id, verified_at)
+         VALUES (?, ?, ?, ?, ?, IF(? = 'paid', NOW(), NULL))`,
+        [orderId, Number(value.toFixed(2)), method, status, String(transaction_id || "").trim().slice(0, 100) || null, status]
+      );
+      if (status === "paid") {
+        const account = method === "cod" ? "cash" : method;
+        await recordCash(connection, {
+          type: "sale_payment", direction: "in", amount: Number(value.toFixed(2)), account,
+          refType: "payment", refId: created.insertId, orderId, note: "Payment manually recorded by admin", createdBy: adminId,
+        });
+        const [[currentOrder]] = await connection.query("SELECT status FROM orders WHERE id = ?", [orderId]);
+        if (currentOrder?.status === "pending") {
+          await connection.query("UPDATE orders SET status = 'processing' WHERE id = ?", [orderId]);
+          await addOrderEvent(connection, orderId, { actor: "admin", type: "paid", message: "Payment manually recorded by admin." });
+        }
+      }
+      return { id: created.insertId, order_id: orderId, amount: Number(value.toFixed(2)), method, status };
+    });
+  }
+
   static getAccounts() {
     // `demo` is sent on so the checkout page can label the simulated flow
     // plainly and stand in for the customer's handset. The demo wallet is a

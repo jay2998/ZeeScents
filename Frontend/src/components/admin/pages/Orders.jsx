@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ShoppingBag, Clock, Truck, CheckCircle2 } from "lucide-react";
+import { ShoppingBag, Clock, Truck, CheckCircle2, Plus, Trash2, Printer } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatCard } from "../components/ui/StatCard";
 import { DataTable } from "../components/ui/DataTable";
@@ -7,9 +7,14 @@ import { StatusBadge } from "../components/ui/StatusBadge";
 import { SearchInput } from "../components/ui/SearchInput";
 import { FilterSelect } from "../components/ui/FilterSelect";
 import { OrderDetailsDrawer, getOrderContact } from "../components/OrderDetailsDrawer";
+import { OrderReceipt } from "../components/OrderReceipt";
 import { useAdminResource } from "../hooks/useAdminResource";
-import { getOrders } from "../api/adminService";
+import { createAdminOrder, getCustomers, getOrders, getProducts } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
+import { Button } from "../components/ui/Button";
+import { Modal } from "../components/ui/Modal";
+import { FormField, Select, TextInput } from "../components/ui/FormField";
+import { useToast } from "../components/ui/Toast";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "All statuses" },
@@ -36,9 +41,30 @@ const formatDate = (value) => {
 
 export const Orders = () => {
   const { data: orders, loading, error, reload, setData } = useAdminResource(getOrders, []);
+  const { data: customers } = useAdminResource(getCustomers, []);
+  const { data: products } = useAdminResource(getProducts, []);
+  const { push } = useToast();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState(null);
+  const [receipt, setReceipt] = useState(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ customer_id: "", items: [{ product_id: "", quantity: "1" }], payment_method: "cod", address: { fullName: "", phone: "", line1: "", line2: "", city: "", state: "", postalCode: "", country: "Pakistan" } });
+
+  const updateAddress = (key, value) => setForm((s) => ({ ...s, address: { ...s.address, [key]: value } }));
+  const submitNew = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const result = await createAdminOrder({ customer_id: Number(form.customer_id), items: form.items.map((item) => ({ product_id: Number(item.product_id), quantity: Number(item.quantity) })), payment_method: form.payment_method, shipping_address: form.address });
+      push(`Order #${result.id} added.`, "success");
+      setAddOpen(false);
+      reload();
+    } catch (err) {
+      push(err?.response?.data?.message || "Couldn't add this order.", "error");
+    } finally { setSaving(false); }
+  };
 
   const filtered = useMemo(() => {
     return (orders || []).filter((o) => {
@@ -66,7 +92,7 @@ export const Orders = () => {
 
   return (
     <div>
-      <PageHeader title="Orders" description="Track and fulfil customer orders across all payment methods." />
+      <PageHeader title="Orders" description="Track and fulfil customer orders across all payment methods." actions={<Button variant="gold" icon={Plus} onClick={() => setAddOpen(true)}>Add order</Button>} />
 
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Orders" value={loading ? "—" : counts.total} icon={ShoppingBag} tone="gold" />
@@ -126,6 +152,17 @@ export const Orders = () => {
               </div>
             ) },
             { key: "total_amount", label: "Total", render: (o) => <b>{formatPrice(o.total_amount)}</b>, className: "text-right" },
+            { key: "receipt", label: "", className: "w-12 text-right", render: (o) => (
+              <button
+                type="button"
+                title="Print receipt"
+                aria-label={`Print receipt for order ${o.id}`}
+                onClick={(e) => { e.stopPropagation(); setReceipt(o); }}
+                className="rounded-lg p-2 text-zs-charcoal/50 ring-1 ring-zs-beigeLine transition-colors hover:bg-zs-gold/10 hover:text-zs-gold"
+              >
+                <Printer size={15} strokeWidth={1.75} />
+              </button>
+            ) },
           ]}
         />
 
@@ -141,7 +178,33 @@ export const Orders = () => {
         )}
       </section>
 
-      <OrderDetailsDrawer order={selected} onClose={() => setSelected(null)} onStatusChange={handleStatusChange} />
+      <OrderDetailsDrawer order={selected} onClose={() => setSelected(null)} onStatusChange={handleStatusChange} onPrint={(o) => setReceipt(o)} />
+
+      <OrderReceipt order={receipt} onClose={() => setReceipt(null)} />
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add order" size="lg" footer={<>
+        <Button variant="ghost" onClick={() => setAddOpen(false)}>Cancel</Button>
+        <Button variant="gold" type="submit" form="order-form" disabled={saving}>{saving ? "Saving…" : "Create order"}</Button>
+      </>}>
+        <form id="order-form" onSubmit={submitNew}>
+          <FormField label="Customer" htmlFor="order-customer" required><Select id="order-customer" data-autofocus required value={form.customer_id} onChange={(e) => {
+            const customer = (customers || []).find((c) => String(c.id) === e.target.value);
+            setForm((s) => ({ ...s, customer_id: e.target.value, address: { ...s.address, fullName: customer ? `${customer.first_name} ${customer.last_name}`.trim() : "", phone: customer?.phone || "" } }));
+          }}><option value="">Select customer</option>{(customers || []).map((c) => <option key={c.id} value={c.id}>{c.first_name} {c.last_name} · {c.email}</option>)}</Select></FormField>
+          <div className="mb-2 flex items-center justify-between"><h3 className="text-sm font-semibold">Products</h3><Button type="button" variant="secondary" className="px-3 py-1.5 text-xs" onClick={() => setForm((s) => ({ ...s, items: [...s.items, { product_id: "", quantity: "1" }] }))}>Add item</Button></div>
+          {form.items.map((line, index) => <div key={index} className="mb-3 grid grid-cols-[1fr_110px_auto] items-end gap-3">
+            <FormField label={index === 0 ? "Product" : `Product ${index + 1}`} htmlFor={`order-product-${index}`} required><Select id={`order-product-${index}`} required value={line.product_id} onChange={(e) => setForm((s) => ({ ...s, items: s.items.map((item, i) => i === index ? { ...item, product_id: e.target.value } : item) }))}><option value="">Select product</option>{(products || []).filter((p) => p.status === "active").map((p) => <option key={p.id} value={p.id}>{p.name} · {formatPrice(p.final_price)}</option>)}</Select></FormField>
+            <FormField label="Quantity" htmlFor={`order-qty-${index}`} required><TextInput id={`order-qty-${index}`} type="number" min="1" step="1" required value={line.quantity} onChange={(e) => setForm((s) => ({ ...s, items: s.items.map((item, i) => i === index ? { ...item, quantity: e.target.value } : item) }))} /></FormField>
+            {form.items.length > 1 ? <button type="button" aria-label="Remove item" onClick={() => setForm((s) => ({ ...s, items: s.items.filter((_, i) => i !== index) }))} className="mb-5 rounded-lg p-2 text-red-600 hover:bg-red-50"><Trash2 size={16} /></button> : <span />}
+          </div>)}
+          <div className="mb-1 mt-4 flex items-center justify-between"><h3 className="text-sm font-semibold">Shipping address</h3><span className="text-xs text-zs-charcoal/50">Required for delivery</span></div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[["fullName", "Recipient name"], ["phone", "Phone"], ["line1", "Address line 1"], ["line2", "Address line 2"], ["city", "City"], ["state", "State / province"], ["postalCode", "Postal code"], ["country", "Country"]].map(([key, label]) => <FormField key={key} label={label} htmlFor={`order-${key}`} required={!["line2", "state", "postalCode"].includes(key)}><TextInput id={`order-${key}`} required={!["line2", "state", "postalCode"].includes(key)} value={form.address[key]} onChange={(e) => updateAddress(key, e.target.value)} /></FormField>)}
+            <FormField label="Payment method" htmlFor="order-method" required><Select id="order-method" value={form.payment_method} onChange={(e) => setForm((s) => ({ ...s, payment_method: e.target.value }))}><option value="cod">Cash on delivery</option><option value="jazzcash">JazzCash</option><option value="easypaisa">Easypaisa</option></Select></FormField>
+          </div>
+          <p className="text-xs text-zs-charcoal/55">The server calculates current product prices and shipping, then reserves stock for the new order.</p>
+        </form>
+      </Modal>
     </div>
   );
 };

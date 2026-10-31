@@ -1,6 +1,33 @@
 import pool from "../../config/db.js";
+import bcrypt from "bcryptjs";
+import crypto from "crypto";
+import { withTransaction } from "../../utils/transaction.js";
 
 export class CustomerService {
+  static async createAdmin({ first_name, last_name, email, phone }) {
+    const first = String(first_name || "").trim().slice(0, 80);
+    const last = String(last_name || "").trim().slice(0, 80);
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+    const cleanPhone = String(phone || "").trim().slice(0, 20) || null;
+    if (!first || !last || !/^\S+@\S+\.\S+$/.test(normalizedEmail)) {
+      throw Object.assign(new Error("First name, last name and a valid email are required."), { status: 400 });
+    }
+    const passwordHash = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10);
+    try {
+      return await withTransaction(async (connection) => {
+        const [result] = await connection.query(
+          "INSERT INTO users (email, password_hash, first_name, last_name, role) VALUES (?, ?, ?, ?, 'customer')",
+          [normalizedEmail, passwordHash, first, last]
+        );
+        await connection.query("INSERT INTO customer_profiles (user_id, phone) VALUES (?, ?)", [result.insertId, cleanPhone]);
+        return { id: result.insertId, first_name: first, last_name: last, email: normalizedEmail, phone: cleanPhone };
+      });
+    } catch (error) {
+      if (error.code === "ER_DUP_ENTRY") throw Object.assign(new Error("A customer already uses that email address."), { status: 409 });
+      throw error;
+    }
+  }
+
   static async list({ search, page = 1, limit = 20 }) {
     const pageNum = Math.max(1, parseInt(page));
     const limitNum = Math.min(100, Math.max(1, parseInt(limit) || 20));

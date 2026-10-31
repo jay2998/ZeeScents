@@ -1,19 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { MessageCircleDashed, Quote } from "lucide-react";
 import { LiaStarSolid } from "react-icons/lia";
-import review01 from "../../assets/review_01.avif";
-import review11 from "../../assets/review_02.avif";
-import review21 from "../../assets/review_03.avif";
-import review31 from "../../assets/review_04.avif";
-import review41 from "../../assets/review_05.avif";
-
-const REVIEWS = [
-  { avatar: review01, name: "Hania Farooq", role: "Fragrance Enthusiast", text: "Noir Oud has become my signature scent. The projection is incredible and the smoky oud settles into something warm and refined by evening. Compliments every single time I wear it.", rating: 5 },
-  { avatar: review11, name: "Zara Malik", role: "Beauty Blogger", text: "Citrus Bloom is exactly what I look for in a daytime perfume. Fresh, clean and it lasts well past lunch without turning sharp. My go-to for the office now.", rating: 5 },
-  { avatar: review21, name: "Bilal Ahmed", role: "Perfume Collector", text: "Velvet Rose Extrait is easily one of the most well-balanced rose fragrances I own. The saffron and vanilla dry-down is luxurious without being heavy. Bottle design is beautiful too.", rating: 5 },
-  { avatar: review31, name: "Areeba Khan", role: "Content Creator", text: "Amber Santal is my cold-weather staple. The sandalwood and cardamom combination feels cozy and expensive at the same time. Longevity is genuinely 8+ hours on my skin.", rating: 5 },
-  { avatar: review41, name: "Usman Tariq", role: "Regular Customer", text: "Ordered White Musk after seeing it recommended for everyday wear and it did not disappoint. Light, skin-close, and the pear top note is a lovely surprise. Fast delivery as well.", rating: 5 },
-];
+import apiClient from "../../api/apiClient";
 
 const AUTOPLAY_DELAY = 4000;
 const RESUME_AFTER_INTERACTION = 3500;
@@ -26,6 +14,15 @@ const ReviewSection = () => {
   const dragState = useRef({ dragging: false, startX: 0, startScroll: 0, moved: false });
 
   const [active, setActive] = useState(0);
+  const [reviews, setReviews] = useState([]);
+
+  useEffect(() => {
+    let alive = true;
+    apiClient.get("/reviews/featured")
+      .then((response) => { if (alive) setReviews(response.data?.data || []); })
+      .catch(() => { if (alive) setReviews([]); });
+    return () => { alive = false; };
+  }, []);
 
   const scrollToIndex = (index) => {
     const track = trackRef.current;
@@ -35,7 +32,8 @@ const ReviewSection = () => {
   };
 
   const goTo = (index) => {
-    const clamped = (index + REVIEWS.length) % REVIEWS.length;
+    if (!reviews.length) return;
+    const clamped = (index + reviews.length) % reviews.length;
     setActive(clamped);
     scrollToIndex(clamped);
   };
@@ -44,16 +42,17 @@ const ReviewSection = () => {
   // interacting (dragging, touching, or manually scrolling) and resumes a
   // little while after they stop.
   useEffect(() => {
+    if (!reviews.length) return undefined;
     const timer = setInterval(() => {
       if (pausedRef.current) return;
       setActive((prev) => {
-        const next = (prev + 1) % REVIEWS.length;
+        const next = (prev + 1) % reviews.length;
         scrollToIndex(next);
         return next;
       });
     }, AUTOPLAY_DELAY);
     return () => clearInterval(timer);
-  }, []);
+  }, [reviews.length]);
 
   const pause = () => {
     pausedRef.current = true;
@@ -143,20 +142,20 @@ const ReviewSection = () => {
             className="flex snap-x snap-mandatory gap-5 overflow-x-auto scroll-smooth cursor-grab active:cursor-grabbing select-none [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
             style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
           >
-            {REVIEWS.map((r, i) => (
+            {reviews.map((r, i) => (
               <article
-                key={r.name}
+                key={r.id}
                 ref={(el) => (cardRefs.current[i] = el)}
                 className="flex w-[85%] flex-none snap-start flex-col gap-4 rounded-2xl border border-black/5 p-5 sm:w-[47%] sm:p-6 lg:w-[31%]"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full">
-                      <img src={r.avatar} alt={r.name} className="h-full w-full object-cover" draggable={false} />
+                      <span className="flex h-full w-full items-center justify-center bg-[#c9a96e]/15 text-xs font-semibold text-[#9d7c43]">{String(r.reviewer_name || "C").trim().slice(0, 1).toUpperCase()}</span>
                     </div>
                     <div className="text-left">
-                      <p className="text-sm font-semibold text-black">{r.name}</p>
-                      <p className="text-xs text-black/40">{r.role}</p>
+                      <p className="text-sm font-semibold text-black">{r.reviewer_name || "Customer"}</p>
+                      <p className="text-xs text-black/40">{r.product_name}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-0.5">
@@ -166,15 +165,16 @@ const ReviewSection = () => {
                   </div>
                 </div>
 
-                <p className="flex-1 text-left text-sm leading-relaxed text-black/70">{r.text}</p>
+                <p className="flex-1 text-left text-sm leading-relaxed text-black/70">“{r.comment}”</p>
 
                 <Quote size={26} strokeWidth={1.5} className="ml-auto text-[#c9a96e]" />
               </article>
             ))}
+            {!reviews.length && <p className="w-full py-10 text-center text-sm text-black/50">Customer reviews will appear here.</p>}
           </div>
 
           <div className="mt-5 flex items-center justify-center gap-2">
-            {REVIEWS.map((_, i) => (
+            {reviews.map((_, i) => (
               <button
                 key={i}
                 aria-label={`Go to review ${i + 1}`}

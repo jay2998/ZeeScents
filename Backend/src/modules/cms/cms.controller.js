@@ -12,6 +12,15 @@ export class CmsController {
     } catch (err) { next(err); }
   }
 
+  static async uploadVideo(req, res, next) {
+    try {
+      if (!req.file || req.file.mimetype !== "video/mp4") {
+        return res.status(400).json({ success: false, message: "Choose an MP4 video file." });
+      }
+      return res.json({ success: true, data: { video_url: `/uploads/${req.file.filename}` } });
+    } catch (err) { next(err); }
+  }
+
   // NOTE: kept the original response shape (a bare array, not { success, data })
   // since the admin Website Editor / storefront already consume it this way.
   static async getPages(req, res, next) {

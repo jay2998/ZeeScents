@@ -4,7 +4,7 @@ import { getCmsSection } from "../../utils/cms";
 
 const DEFAULTS = {
   enabled: true,
-  number: "",
+  number: "+923154026023",
   label: "Chat with us",
   message: "Hello! I have a question about ZeeScents.",
 };
@@ -12,7 +12,7 @@ const DEFAULTS = {
 const WhatsAppCTA = () => {
   const pages = useSelector((state) => state.site.pages);
   const settings = { ...DEFAULTS, ...(getCmsSection(pages, "global_footer", "whatsapp_cta") || {}) };
-  const phone = String(settings.number || "").replace(/\D/g, "");
+  const phone = String(settings.number || DEFAULTS.number).replace(/\D/g, "");
 
   // Do not render a broken button before an admin has entered a WhatsApp number.
   if (!settings.enabled || !phone) return null;

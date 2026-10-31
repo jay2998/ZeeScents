@@ -118,10 +118,22 @@ export async function getOrders() {
   const orders = await data(apiClient.get("/orders/admin/all"));
   return orders.map((order) => ({ ...order, items: Number(order.item_count || 0), payment_method: order.payment_method || "cod", placed_at: order.created_at }));
 }
+export async function createAdminOrder(body) { return data(apiClient.post("/orders/admin/manual", body)); }
 export async function getOrderItems(orderId) { return data(apiClient.get(`/orders/admin/${orderId}/items`)); }
 export async function updateOrderStatus(orderId, status) { await apiClient.patch(`/orders/${orderId}/status`, { status }); }
 export async function getFulfillment(orderId) { return data(apiClient.get(`/fulfillment/${orderId}`)); }
-export async function fulfillOrder(orderId, body) { return data(apiClient.post(`/fulfillment/${orderId}/fulfill`, body)); }
+export async function fulfillOrder(orderId, body) {
+  const payload = new FormData();
+  for (const [key, value] of Object.entries(body)) {
+    if (value == null || key === "receipt") continue;
+    payload.append(key, String(value));
+  }
+  if (body.receipt) payload.append("receipt", body.receipt);
+  return data(apiClient.post(`/fulfillment/${orderId}/fulfill`, payload));
+}
+export async function getShipmentReceipt(orderId) {
+  return apiClient.get(`/fulfillment/${orderId}/receipt`, { responseType: "blob" });
+}
 export async function updateTracking(orderId, body) { return data(apiClient.patch(`/fulfillment/${orderId}/tracking`, body)); }
 export async function markOrderDelivered(orderId) { return data(apiClient.patch(`/fulfillment/${orderId}/delivered`)); }
 export async function markReturnedToSender(orderId, note) { return data(apiClient.patch(`/fulfillment/${orderId}/returned-to-sender`, { note })); }
@@ -130,6 +142,7 @@ export async function getCustomers() {
   const customers = await data(apiClient.get("/customers", { params: { limit: 100 } }));
   return customers.map((customer) => ({ ...customer, joined_at: customer.created_at }));
 }
+export async function createCustomer(body) { return data(apiClient.post("/customers", body)); }
 
 export async function getPromotions() { return (await data(apiClient.get("/promotions"))).map(mapPromotion); }
 export async function savePromotion(promo) {
@@ -141,9 +154,24 @@ export async function savePromotion(promo) {
 export async function deletePromotion(id) { await apiClient.delete(`/promotions/${id}`); }
 
 export async function getReviews() { return data(apiClient.get("/reviews/admin/all")); }
+export async function createReview(review, { onProgress } = {}) {
+  const payload = new FormData();
+  for (const [key, value] of Object.entries(review)) if (value !== undefined && value !== null) payload.append(key, value);
+  const config = onProgress ? { onUploadProgress: (event) => event.total && onProgress(Math.round((event.loaded / event.total) * 100)) } : undefined;
+  return data(apiClient.post("/reviews/admin", payload, config));
+}
+export async function getReviewScreenshot(id) { return (await apiClient.get(`/reviews/admin/${id}/screenshot`, { responseType: "blob" })).data; }
 export async function moderateReview(id, status) { await apiClient.patch(`/reviews/${id}/status`, { status }); }
 export async function getReturns() { return data(apiClient.get("/returns/admin/all")); }
 export async function getReturn(id) { return data(apiClient.get(`/returns/admin/${id}`)); }
+export async function createAdminReturn(body) {
+  const payload = new FormData();
+  for (const [key, value] of Object.entries(body)) {
+    if (key === "photos") (value || []).forEach((file) => payload.append("photos", file));
+    else if (value !== undefined && value !== null) payload.append(key, typeof value === "object" ? JSON.stringify(value) : value);
+  }
+  return data(apiClient.post("/returns/admin", payload));
+}
 export async function getOrderReturns(orderId) { return data(apiClient.get(`/returns/admin/order/${orderId}`)); }
 export async function returnAction(id, action, body = {}) {
   const routes = {
@@ -172,6 +200,13 @@ export async function createPurchase(body) { return data(apiClient.post("/invent
 export async function payPurchase(id, body) { return data(apiClient.patch(`/inventory/purchases/${id}/pay`, body)); }
 export async function reconcileStock() { return data(apiClient.get("/inventory/reconcile")); }
 
+// Materials and ingredients use their own admin-only inventory endpoints.
+export async function getMaterials() { return data(apiClient.get("/inventory/materials")); }
+export async function createMaterial(body) { return data(apiClient.post("/inventory/materials", body)); }
+export async function updateMaterial(id, body) { return data(apiClient.put(`/inventory/materials/${id}`, body)); }
+export async function adjustMaterialStock(id, body) { return data(apiClient.post(`/inventory/materials/${id}/adjust`, body)); }
+export async function getMaterialMovements(id) { return data(apiClient.get(`/inventory/materials/${id}/movements`)); }
+
 // Finance
 export async function getFinanceSummary(range) { return data(apiClient.get("/finance/summary", { params: range })); }
 export async function getCashLedger(params) { return data(apiClient.get("/finance/ledger", { params })); }
@@ -183,6 +218,7 @@ export async function completeRefund(id, body) { return data(apiClient.post(`/fi
 export async function getOrderMoney(orderId) { return data(apiClient.get(`/finance/orders/${orderId}`)); }
 
 export async function getPayments() { return data(apiClient.get("/payments/admin/all")); }
+export async function createPayment(body) { return data(apiClient.post("/payments/admin", body)); }
 export async function verifyPayment(id, approve) { return data(apiClient.patch(`/payments/admin/${id}/verify`, { approve })); }
 
 const defaultSettings = { store: { name: "ZeeScents", supportEmail: "", phone: "", address: "" }, shipping: { flatRate: 200, freeThreshold: 0, codEnabled: true }, tax: { taxPercent: 0, taxInclusive: true }, notifications: { orderEmails: true, orderEmailRecipient: "", lowStockAlerts: true, marketingEmails: false }, returns: { windowDays: 30, shipByDays: 14, returnAddress: "", instructions: "", storeCreditBonusPercent: 0 }, inventory: { unpaidHoldMinutes: 60, lowStockThreshold: 5 } };
@@ -211,4 +247,10 @@ export async function uploadCmsImage(file) {
   payload.append("image", file);
   const response = await apiClient.post("/cms/upload", payload);
   return response.data.data.image_url;
+}
+export async function uploadCmsVideo(file) {
+  const payload = new FormData();
+  payload.append("video", file);
+  const response = await apiClient.post("/cms/upload-video", payload);
+  return response.data.data.video_url;
 }

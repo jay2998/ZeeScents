@@ -1,0 +1,233 @@
+print("Hello, Friend")
+print("I am learning python")
+print("I will build AI Agents")
+name = "M. Zain Azhar"
+age = "21"
+goal = "Build AI Agents"
+print("name")
+print(name)
+print("age")
+print(age)
+print("goal")
+print(goal)
+
+WHATSAPP_NUMBER = "0315-4026023"  # : apna WhatsApp number
+INSTAGRAM = "@zeescents.pk"
+WEBSITE = "https://zeescents.com/.com"  # : apni website ka link
+
+FAQS = [
+    # ---------- Brand ----------
+    {
+        "tag": "about",
+        "questions": [
+            "Zee Scents kya hai?",
+            "Aap kon hain?",
+            "About Zee Scents",
+            "Brand ke baare mein batayen",
+        ],
+        "keywords": ["zee scents", "about", "brand", "kon", "kaun", "kya hai", "who"],
+        "answer": "Zee Scents ek Pakistani luxury perfume brand hai jo mardon aur khawateen dono ke liye premium fragrances banata hai. Hamara maqsad hai ke luxury khushboo sab ki pohanch mein ho.",
+    },
+    {
+        "tag": "products",
+        "questions": [
+            "Aap ke paas kon kon se perfumes hain?",
+            "Products dikhayen",
+            "Kya kya available hai?",
+            "Perfumes list",
+        ],
+        "keywords": ["products", "perfumes", "available", "list", "collection", "konsa", "kon se"],
+        "answer": "Hamare paas 3 perfumes hain:\n1) VENORIA (Female)\n2) ORION (Male)\n3) Zee Scents White OUD\nKisi bhi perfume ke baare mein poochna ho to uska naam likhen.",
+    },
+    # ---------- Products ----------
+    {
+        "tag": "venoria",
+        "questions": [
+            "VENORIA kya hai?",
+            "Female perfume konsa hai?",
+            "Ladies ke liye perfume",
+        ],
+        "keywords": ["venoria", "female", "ladies", "women", "girls", "khawateen", "aurat"],
+        "answer": "VENORIA hamara khawateen ke liye luxury perfume hai. Qeemat: Rs 1,850.\nOrder ke liye WhatsApp karein: {whatsapp}",
+    },
+    {
+        "tag": "orion",
+        "questions": [
+            "ORION kya hai?",
+            "Male perfume konsa hai?",
+            "Mardon ke liye perfume",
+        ],
+        "keywords": ["orion", "male", "men", "boys", "gents", "mard", "mardana"],
+        "answer": "ORION hamara mardon ke liye luxury perfume hai. Qeemat: Rs 1,850.\nOrder ke liye WhatsApp karein: {whatsapp}",
+    },
+    {
+        "tag": "white_oud",
+        "questions": [
+            "White OUD kya hai?",
+            "Oud perfume hai?",
+            "White Oud ki price?",
+        ],
+        "keywords": ["white oud", "oud", "ood", "white"],
+        "answer": "Zee Scents White OUD hamara oud-based luxury perfume hai. Qeemat: Rs 1,650.\nOrder ke liye WhatsApp karein: {whatsapp}",
+    },
+    # ---------- Price ----------
+    {
+        "tag": "price",
+        "questions": [
+            "Price kya hai?",
+            "Rate kitna hai?",
+            "Perfume kitne ka hai?",
+            "Qeemat batayen",
+        ],
+        "keywords": ["price", "rate", "kitne", "kitna", "qeemat", "cost", "paisay", "rs", "kitni"],
+        "answer": "Hamare perfumes ki qeemat:\n- VENORIA: Rs 1,850\n- ORION: Rs 1,850\n- White OUD: Rs 1,650",
+    },
+    # ---------- Ordering ----------
+    {
+        "tag": "order",
+        "questions": [
+            "Order kese karun?",
+            "Kharidna hai",
+            "Perfume kese milega?",
+            "How to order",
+        ],
+        "keywords": ["order", "buy", "kharid", "kharidna", "lena", "chahiye", "kese mangwa", "purchase"],
+        "answer": "Order karna bohat asaan hai:\n1) Perfume ka naam chunein\n2) WhatsApp par message karein: {whatsapp}\n3) Apna naam, address aur phone number bhej dein\nHum order confirm kar ke aap ko deliver kar dengay.",
+    },
+    {
+        "tag": "payment",
+        "questions": [
+            "Payment kese karni hai?",
+            "Cash on delivery hai?",
+            "Easypaisa / JazzCash?",
+        ],
+        "keywords": ["payment", "cod", "cash on delivery", "easypaisa", "jazzcash", "bank", "pay", "adaigi"],
+        "answer": "TODO: Apne payment methods yahan likhen (jaise Cash on Delivery, Easypaisa, JazzCash, Bank Transfer).",
+    },
+    # ---------- Delivery ----------
+    {
+        "tag": "delivery",
+        "questions": [
+            "Delivery kitne din mein hogi?",
+            "Delivery charges kya hain?",
+            "Kya poore Pakistan mein delivery hai?",
+        ],
+        "keywords": ["delivery", "deliver", "shipping", "charges", "kitne din", "pohanch", "courier", "pakistan"],
+        "answer": "TODO: Delivery ka time aur charges yahan likhen (jaise 3-5 working days, poore Pakistan mein, delivery charges Rs XXX).",
+    },
+    {
+        "tag": "return",
+        "questions": [
+            "Return policy kya hai?",
+            "Perfume pasand na aaye to?",
+            "Exchange ho sakta hai?",
+        ],
+        "keywords": ["return", "exchange", "refund", "wapas", "policy", "pasand na"],
+        "answer": "TODO: Apni return/exchange policy yahan likhen.",
+    },
+    # ---------- Trust / Quality ----------
+    {
+        "tag": "original",
+        "questions": [
+            "Kya perfume original hai?",
+            "Quality kesi hai?",
+            "Kitni der tak rehta hai?",
+            "Longevity kitni hai?",
+        ],
+        "keywords": ["original", "asli", "quality", "longevity", "last", "rehta", "tikta", "genuine", "fake"],
+        "answer": "Zee Scents ke perfumes premium quality ke hain. TODO: Yahan apni quality/longevity ki details likhen (jaise kitne ghantay tak khushboo rehti hai, bottle size ml).",
+    },
+    {
+        "tag": "reviews",
+        "questions": [
+            "Customer reviews hain?",
+            "Kya log trust karte hain?",
+            "Proof dikhayen",
+        ],
+        "keywords": ["review", "reviews", "feedback", "trust", "proof", "customers", "bharosa", "bharosay"],
+        "answer": "Ji bilkul! Hamare customers ke reviews aur feedback Instagram par {instagram} dekh sakte hain.",
+    },
+    {
+        "tag": "gift",
+        "questions": [
+            "Gift ke liye perfume chahiye",
+            "Kya gift pack milta hai?",
+            "Shaadi / birthday gift",
+        ],
+        "keywords": ["gift", "tohfa", "birthday", "shaadi", "wedding", "anniversary", "present"],
+        "answer": "Hamare perfumes gifting ke liye bohat achay hain. Gift ke liye WhatsApp par rabta karein: {whatsapp}",
+    },
+    {
+        "tag": "which_one",
+        "questions": [
+            "Konsa perfume lun?",
+            "Mujhe kya suggest karenge?",
+            "Best seller konsa hai?",
+        ],
+        "keywords": ["suggest", "recommend", "best", "konsa lun", "behtareen", "bestseller", "best seller"],
+        "answer": "Agar aap khawateen ke liye dhoond rahi hain to VENORIA, mardon ke liye ORION, aur oud pasand hai to White OUD. Aap kis ke liye lena chahtay hain?",
+    },
+    # ---------- Contact ----------
+    {
+        "tag": "contact",
+        "questions": [
+            "Contact kese karun?",
+            "WhatsApp number do",
+            "Instagram handle?",
+        ],
+        "keywords": ["contact", "number", "whatsapp", "call", "rabta", "instagram", "insta", "tiktok"],
+        "answer": "Hum se rabta karein:\nWhatsApp: {whatsapp}\nInstagram / TikTok: {instagram}\nWebsite: {website}",
+    },
+    # ---------- Greetings ----------
+    {
+        "tag": "greeting",
+        "questions": ["Salam", "Hi", "Hello", "Assalamualaikum"],
+        "keywords": ["salam", "assalam", "hi", "hello", "hey", "aoa"],
+        "answer": "Walaikum Assalam! Zee Scents mein khush amdeed. Main aap ki kya madad kar sakta hu? Aap perfumes, price ya order ke baare mein pooch sakte hain.",
+    },
+    {
+        "tag": "thanks",
+        "questions": ["Shukriya", "Thanks", "Thank you"],
+        "keywords": ["shukriya", "thanks", "thank", "jazakallah", "meherbani"],
+        "answer": "Aap ka bohat shukriya! Zee Scents ko chunnay ke liye hum shukar guzar hain.",
+    },
+]
+ 
+FALLBACK_ANSWER = (
+    "Maaf kijiye, mujhe is sawal ka jawab nahi pata. "
+    "Aap hamari team se WhatsApp par baat kar sakte hain: {whatsapp}"
+)
+ 
+ 
+def _fill(text: str) -> str:
+    return text.format(
+        whatsapp=WHATSAPP_NUMBER, instagram=INSTAGRAM, website=WEBSITE
+    )
+ 
+ 
+def get_answer(user_message: str) -> str:
+    """User ke message mein keywords match kar ke sab se behtareen jawab deta hai."""
+    msg = user_message.lower().strip()
+    best_score, best_faq = 0, None
+ 
+    for faq in FAQS:
+        score = 0
+        for kw in faq["keywords"]:
+            if kw in msg:
+                # lamba keyword (jaise "white oud") zyada weight deta hai
+                score += len(kw.split())
+        if score > best_score:
+            best_score, best_faq = score, faq
+ 
+    if best_faq is None:
+        return _fill(FALLBACK_ANSWER)
+    return _fill(best_faq["answer"])
+ 
+ 
+if __name__ == "__main__":
+    print("Zee Scents Chatbot (band karne ke liye 'exit' likhen)")
+    while True:
+        user = input("Aap: ")
+        if user.lower() in ("exit", "quit", "band"):
+            break
+  print("Bot:", get_answer(user), "\n")

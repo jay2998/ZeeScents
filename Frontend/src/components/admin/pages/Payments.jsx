@@ -1,21 +1,43 @@
 import { useMemo, useState } from "react";
-import { Wallet, Clock, Hourglass, XCircle, CreditCard } from "lucide-react";
+import { Wallet, Clock, Hourglass, XCircle, CreditCard, Plus } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatCard } from "../components/ui/StatCard";
 import { DataTable } from "../components/ui/DataTable";
 import { StatusBadge } from "../components/ui/StatusBadge";
 import { useAdminResource } from "../hooks/useAdminResource";
 import { useToast } from "../components/ui/Toast";
-import { getPayments, verifyPayment } from "../api/adminService";
+import { createPayment, getOrders, getPayments, verifyPayment } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
 import { resolveImg } from "../../../utils/resolveImg";
+import { getOrderContact } from "../components/OrderDetailsDrawer";
+import { Button } from "../components/ui/Button";
+import { Modal } from "../components/ui/Modal";
+import { FormField, Select, TextInput } from "../components/ui/FormField";
 
 const METHOD_LABEL = { cod: "Cash on delivery", jazzcash: "JazzCash" };
 
 export const Payments = () => {
   const { data: payments, loading, error, reload, setData } = useAdminResource(getPayments, []);
+  const { data: orders } = useAdminResource(getOrders, []);
   const { push } = useToast();
   const [busyId, setBusyId] = useState(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ order_id: "", amount: "", method: "cod", status: "pending", transaction_id: "" });
+
+  const submitNew = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      await createPayment({ ...form, order_id: Number(form.order_id), amount: Number(form.amount) });
+      push("Payment record added.", "success");
+      setAddOpen(false);
+      setForm({ order_id: "", amount: "", method: "cod", status: "pending", transaction_id: "" });
+      reload();
+    } catch (err) {
+      push(err?.response?.data?.message || "Couldn't add this payment.", "error");
+    } finally { setSaving(false); }
+  };
 
   const totalAmount = useMemo(() => (payments || []).reduce((sum, p) => sum + Number(p.amount || 0), 0), [payments]);
 
@@ -45,7 +67,7 @@ export const Payments = () => {
 
   return (
     <div>
-      <PageHeader title="Payments" description="Every transaction across cash on delivery and JazzCash." />
+      <PageHeader title="Payments" description="Every transaction across cash on delivery and online payments." actions={<Button variant="gold" icon={Plus} onClick={() => setAddOpen(true)}>Add payment</Button>} />
 
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Collected" value={loading ? "—" : formatPrice(summary.paid)} icon={Wallet} tone="gold" />
@@ -118,6 +140,25 @@ export const Payments = () => {
       <p className="mt-5 rounded-2xl bg-zs-beige/40 px-4 py-3 text-xs leading-relaxed text-zs-charcoal/55">
         Methods shown: {Object.values(METHOD_LABEL).join(" · ")}. JazzCash payments are confirmed by JazzCash and show as "Paid" automatically. Older manual transfers marked "Submitted" can still be approved or rejected here.
       </p>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add payment" size="sm" footer={<>
+        <Button variant="ghost" onClick={() => setAddOpen(false)}>Cancel</Button>
+        <Button variant="gold" form="payment-form" type="submit" disabled={saving}>{saving ? "Saving…" : "Add payment"}</Button>
+      </>}>
+        <form id="payment-form" onSubmit={submitNew}>
+          <FormField label="Order" htmlFor="payment-order" required><Select id="payment-order" data-autofocus required value={form.order_id} onChange={(e) => {
+            const order = (orders || []).find((o) => String(o.id) === e.target.value);
+            setForm((s) => ({ ...s, order_id: e.target.value, amount: order ? String(order.total_amount) : s.amount }));
+          }}><option value="">Select order</option>{(orders || []).map((o) => <option key={o.id} value={o.id}>#{o.id} · {getOrderContact(o).name || getOrderContact(o).email} · {formatPrice(o.total_amount)}</option>)}</Select></FormField>
+          <FormField label="Amount (PKR)" htmlFor="payment-amount" required><TextInput id="payment-amount" type="number" min="0.01" step="0.01" required value={form.amount} onChange={(e) => setForm((s) => ({ ...s, amount: e.target.value }))} /></FormField>
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="Method" htmlFor="payment-method" required><Select id="payment-method" value={form.method} onChange={(e) => setForm((s) => ({ ...s, method: e.target.value }))}><option value="cod">Cash</option><option value="jazzcash">JazzCash</option><option value="easypaisa">Easypaisa</option></Select></FormField>
+            <FormField label="Status" htmlFor="payment-status" required><Select id="payment-status" value={form.status} onChange={(e) => setForm((s) => ({ ...s, status: e.target.value }))}><option value="pending">Pending</option><option value="paid">Paid</option><option value="failed">Failed</option></Select></FormField>
+          </div>
+          <FormField label="Transaction reference" htmlFor="payment-ref" hint="Optional"><TextInput id="payment-ref" maxLength={100} value={form.transaction_id} onChange={(e) => setForm((s) => ({ ...s, transaction_id: e.target.value }))} /></FormField>
+          <p className="text-xs text-zs-charcoal/55">Marking a payment Paid records the amount in the cash ledger as money received.</p>
+        </form>
+      </Modal>
     </div>
   );
 };

@@ -16,6 +16,7 @@ const handle = (work, respond = sendSuccess) => async (req, res, next) => {
 };
 
 export const ReturnsController = {
+  adminCreate: handle((req) => ReturnsService.createAdmin(req.body, req.files || [], req.user?.id), sendCreated),
   lookup: handle((req) => ReturnsService.lookup({ orderId: req.body.order_id, email: req.body.email })),
   eligibility: handle((req) => ReturnsService.eligibility(Number(req.params.orderId), customerAccess(req))),
   create: handle((req) => ReturnsService.create(Number(req.params.orderId), customerAccess(req), req.body, req.files || []), sendCreated),

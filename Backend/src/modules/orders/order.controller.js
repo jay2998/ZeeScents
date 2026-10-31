@@ -8,6 +8,13 @@ const getGuestToken = (req) => String(req.get("X-Guest-Cart") || "").trim();
 const IDEMPOTENCY_KEY = /^[A-Za-z0-9_-]{8,100}$/;
 
 export class OrderController {
+  static async adminCreate(req, res, next) {
+    try {
+      const data = await OrderService.createAdminOrder(req.body, req.user?.id);
+      return res.status(201).json({ success: true, data });
+    } catch (err) { next(err); }
+  }
+
   static async checkout(req, res, next) {
     const idempotencyKey = String(req.get("Idempotency-Key") || "").trim() || null;
     if (idempotencyKey && !IDEMPOTENCY_KEY.test(idempotencyKey)) {

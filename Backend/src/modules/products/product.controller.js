@@ -3,7 +3,7 @@ import { sendSuccess, sendCreated } from "../../utils/response.js";
 import { NewsletterService } from "../newsletter/newsletter.service.js";
 import { sendNewsletterEmail } from "../../utils/email.js";
 import { config } from "../../config/env.js";
-import { MAX_IMAGE_BYTES } from "../../config/multer.js";
+import { MAX_IMAGE_BYTES, UPLOAD_DIR } from "../../config/multer.js";
 import fs from "fs";
 import path from "path";
 
@@ -89,7 +89,7 @@ const removeUploads = (files) =>
 const removeStoredVideo = async (videoUrl) => {
   const match = /^\/uploads\/(vid_[\w.-]+)$/.exec(String(videoUrl || ""));
   if (!match) return;
-  await fs.promises.unlink(path.join(process.cwd(), "uploads", match[1])).catch(() => {});
+  await fs.promises.unlink(path.join(UPLOAD_DIR, match[1])).catch(() => {});
 };
 
 // Multer's size cap is sized for video; hold images to their own limit.

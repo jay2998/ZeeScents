@@ -2,6 +2,13 @@ import { PaymentService } from "./payment.service.js";
 import { sendSuccess } from "../../utils/response.js";
 
 export class PaymentController {
+  static async adminCreate(req, res, next) {
+    try {
+      const result = await PaymentService.adminCreate(req.body, req.user?.id);
+      return res.status(201).json({ success: true, data: result });
+    } catch (err) { next(err); }
+  }
+
   static async getAccounts(req, res, next) {
     try {
       const data = PaymentService.getAccounts();

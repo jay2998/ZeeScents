@@ -137,7 +137,7 @@ export const sendOrderConfirmationEmail = async (email, order, legacyTotal) => {
         (items.length ? `\n\nItems:\n${orderItemsText(items)}` : ""),
       html: renderEmail({ title: "Order Confirmed", previewText: `Your ZeeScents order #${orderId} is confirmed.`, bodyHtml }),
     });
-  } catch (error) { console.error("Order email error:", error.message); return null; }
+  } catch (error) { console.error("Order email error:", error); return null; }
 };
 
 // New-order alert for the store owner. Sent to the address set in admin →
@@ -179,7 +179,51 @@ export const sendNewOrderAlertEmail = async (recipient, {
         `\n\nManage it: ${adminUrl}`,
       html: renderEmail({ title: "New Order", previewText: `Order #${orderId} · ${money(summary.total)} · ${customerEmail}`, bodyHtml }),
     });
-  } catch (error) { console.error("New-order alert email error:", error.message); return null; }
+  } catch (error) { console.error("New-order alert email error:", error); return null; }
+};
+
+// Admin new-order notification sent to the ADMIN_EMAIL environment variable.
+// Includes order number, customer name/email/phone, items, total and payment
+// method. Never throws — failures are logged and return null.
+export const sendAdminNewOrderEmail = async ({
+  orderId,
+  customerName,
+  customerEmail,
+  customerPhone,
+  items = [],
+  summary = {},
+  paymentMethod = "cod",
+} = {}) => {
+  const recipient = config.mail.adminEmail;
+  if (!recipient) {
+    console.warn("Admin new-order email skipped: ADMIN_EMAIL is not set.");
+    return null;
+  }
+  try {
+    const paymentLabel = paymentLabelFor(paymentMethod);
+    const itemCount = items.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+    const itemLines = items.map((i) => `- ${escapeHtml(i.name || "Item")} x${Number(i.quantity || 0)} — ${money(Number(i.price || 0) * Number(i.quantity || 0))}`).join("\n");
+
+    const bodyHtml = `
+      <p style="margin:0 0 6px;">New order placed.</p>
+      <p style="margin:0 0 28px;">Order <strong>#${escapeHtml(orderId)}</strong> for <strong>${money(summary.total)}</strong> (${itemCount} item${itemCount === 1 ? "" : "s"}).</p>
+      <div style="margin:0 0 28px;padding:18px 20px;border-radius:12px;background:#f7faf5;font-size:14px;line-height:1.7;color:#172033;">
+        <strong>Customer:</strong> ${escapeHtml(customerName || "—")}<br/>
+        <strong>Email:</strong> <a href="mailto:${escapeHtml(customerEmail)}" style="color:#2e7d32;text-decoration:none;">${escapeHtml(customerEmail || "—")}</a><br/>
+        ${customerPhone ? `<strong>Phone:</strong> <a href="tel:${escapeHtml(customerPhone)}" style="color:#2e7d32;text-decoration:none;">${escapeHtml(customerPhone)}</a><br/>` : ""}
+        <strong>Payment:</strong> ${escapeHtml(paymentLabel)} (${escapeHtml(paymentMethod)})<br/>
+      </div>
+      ${items.length ? `<div style="margin:0 0 28px;"><strong>Items:</strong><br/>${escapeHtml(itemLines).replace(/\n/g, "<br/>")}</div>` : ""}
+      ${summary.total != null ? `<p style="margin:0;"><strong>Total:</strong> ${money(summary.total)}</p>` : ""}
+    `;
+
+    return await sendMail({
+      to: recipient,
+      subject: `🛍 New order #${orderId} — ${money(summary.total)} · ${paymentLabel}`,
+      text: `New order #${orderId} for ${money(summary.total)} (${paymentLabel}).\nCustomer: ${customerName || "—"} <${customerEmail || "—"}>\nPhone: ${customerPhone || "—"}\nPayment: ${paymentLabel} (${paymentMethod})\nTotal: ${money(summary.total)}\n\nItems:\n${itemLines || "—"}`,
+      html: renderEmail({ title: "New Order", previewText: `Order #${orderId} · ${money(summary.total)} · ${customerEmail}`, bodyHtml }),
+    });
+  } catch (error) { console.error("Admin new-order email error:", error); return null; }
 };
 
 export const sendPasswordResetEmail = async (email, resetUrl) => {
@@ -190,7 +234,7 @@ export const sendPasswordResetEmail = async (email, resetUrl) => {
       text: `We received a request to reset your ZeeScents password. Open this link within one hour: ${resetUrl}`,
       html: renderEmail({ title: "Reset Your Password", previewText: "Use this link to reset your ZeeScents password.", bodyHtml: `<p style="margin:0;">We received a request to reset your password. This link expires in 1 hour.</p>${button(resetUrl, "Reset password")}<p style="margin:0;">If you didn&rsquo;t request this, you can safely ignore this email.</p>` }),
     });
-  } catch (error) { console.error("Password-reset email error:", error.message); return null; }
+  } catch (error) { console.error("Password-reset email error:", error); return null; }
 };
 
 export const sendContactAcknowledgementEmail = async (email, name) => {
@@ -202,7 +246,7 @@ export const sendContactAcknowledgementEmail = async (email, name) => {
       text: `Hi ${name || "there"}, we received your message. A member of our team will get back to you shortly.`,
       html: renderEmail({ title: "Message Received", previewText: "We received your message.", bodyHtml: `<p style="margin:0 0 24px;">Hi <strong>${safeName}</strong>,</p><p style="margin:0;">We&rsquo;ve received your message and a member of our team will get back to you shortly.</p>` }),
     });
-  } catch (error) { console.error("Contact email error:", error.message); return null; }
+  } catch (error) { console.error("Contact email error:", error); return null; }
 };
 
 export const sendNewsletterWelcomeEmail = async (email) => {
@@ -213,7 +257,7 @@ export const sendNewsletterWelcomeEmail = async (email) => {
       text: "You're now subscribed to the ZeeScents newsletter. Expect new drops, exclusive promotions, and special offers.",
       html: renderEmail({ title: "Welcome to ZeeScents", previewText: "You're subscribed to ZeeScents updates.", bodyHtml: "<p style=\"margin:0 0 24px;\">You&rsquo;re now subscribed to the ZeeScents newsletter.</p><p style=\"margin:0;\">We&rsquo;ll send you first access to new drops, exclusive promotions, and special offers straight to your inbox.</p>" }),
     });
-  } catch (error) { console.error("Newsletter welcome email error:", error.message); return null; }
+  } catch (error) { console.error("Newsletter welcome email error:", error); return null; }
 };
 
 export const sendSignupVerificationEmail = async (email, code, firstName) => {
@@ -225,7 +269,7 @@ export const sendSignupVerificationEmail = async (email, code, firstName) => {
       text: `Hi ${firstName || "there"}, your ZeeScents verification code is ${code}. It expires in 10 minutes.`,
       html: renderEmail({ title: "Verify Your Email", previewText: `Your ZeeScents verification code: ${code}`, bodyHtml: `<p style="margin:0 0 25px;">Hi <strong>${safeName}</strong>,</p><p style="margin:0 0 32px;">Thanks for joining ZeeScents! To complete your registration, please use the verification code below:</p>${codeBox(code)}<p style="margin:0;">This code is valid for 10 minutes. If you didn&rsquo;t request this verification, no further action is needed.</p>` }),
     });
-  } catch (error) { console.error("Signup verification email error:", error.message); return null; }
+  } catch (error) { console.error("Signup verification email error:", error); return null; }
 };
 
 // Marketing messages are delivered individually, but their supplied content
@@ -241,7 +285,7 @@ export const sendNewsletterEmail = async (recipients, { subject, html }) => {
     const failed = results.filter((result) => result.status === "rejected").length;
     if (failed) console.error(`Newsletter delivery failed for ${failed} recipient(s).`);
     return { sent: recipients.length - failed, failed };
-  } catch (error) { console.error("Newsletter email error:", error.message); return { sent: 0, failed: recipients.length }; }
+  } catch (error) { console.error("Newsletter email error:", error); return { sent: 0, failed: recipients.length }; }
 };
 
 // Generic status notice: plain-text paragraphs, an optional key/value box and
@@ -263,5 +307,5 @@ export const sendNoticeEmail = async (to, { subject, title, preview, paragraphs 
       cta ? `${cta.label}: ${cta.href}` : "",
     ].filter(Boolean).join("\n\n");
     return await sendMail({ to, replyTo, subject, text, html: renderEmail({ title, previewText: preview || subject, bodyHtml }) });
-  } catch (error) { console.error(`Notice email error (${subject}):`, error.message); return null; }
+  } catch (error) { console.error(`Notice email error (${subject}):`, error); return null; }
 };

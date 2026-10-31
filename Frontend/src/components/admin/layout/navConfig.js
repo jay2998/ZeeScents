@@ -1,4 +1,4 @@
-import { BarChart3, Bell, ShoppingBag, Package, Tags, Users, Percent, Star, CreditCard, Settings, LayoutTemplate, Undo2, Boxes, Truck, Landmark } from "lucide-react";
+import { BarChart3, Bell, ShoppingBag, Package, Tags, Users, Percent, Star, CreditCard, Settings, LayoutTemplate, Undo2, Boxes, Truck, Landmark, FlaskConical } from "lucide-react";
 
 // Paths are relative to the admin root; adminPath() turns them into full
 // URLs so links work from any admin page.
@@ -24,6 +24,7 @@ export const NAV_SECTIONS = [
     label: "Inventory",
     items: [
       { to: "stock", label: "Stock", icon: Boxes },
+      { to: "materials", label: "Materials", icon: FlaskConical },
       { to: "purchases", label: "Purchases", icon: Truck },
     ],
   },

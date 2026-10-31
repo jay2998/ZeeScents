@@ -27,7 +27,8 @@ const VideoSection = () => {
     ...(sectionState?.content || {}),
   };
 
-  const videoSrc = resolveImg(content.video_url) || video;
+  const isDirectMp4 = /\.mp4(?:$|[?#])/i.test(String(content.video_url || ""));
+  const videoSrc = isDirectMp4 ? resolveImg(content.video_url) : video;
 
   useEffect(() => {
     if (videoRef.current) {
@@ -43,7 +44,7 @@ const VideoSection = () => {
         ref={videoRef}
         src={videoSrc}
         loop
-        preload="auto"
+        preload="metadata"
         playsInline
         muted
         autoPlay

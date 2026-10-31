@@ -1,13 +1,16 @@
 import { useMemo, useState } from "react";
-import { Mail, Phone, MapPin, MessageCircle, Users, ShoppingBag, Wallet, Repeat } from "lucide-react";
+import { Mail, Phone, MapPin, MessageCircle, Users, ShoppingBag, Wallet, Repeat, Plus } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatCard } from "../components/ui/StatCard";
 import { DataTable } from "../components/ui/DataTable";
 import { SearchInput } from "../components/ui/SearchInput";
 import { useAdminResource } from "../hooks/useAdminResource";
-import { getCustomers } from "../api/adminService";
+import { createCustomer, getCustomers } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
 import { Modal } from "../components/ui/Modal";
+import { Button } from "../components/ui/Button";
+import { FormField, TextInput } from "../components/ui/FormField";
+import { useToast } from "../components/ui/Toast";
 
 const fullName = (c) => [c.first_name, c.last_name].filter(Boolean).join(" ") || "Unnamed customer";
 const initials = (c) => {
@@ -38,8 +41,26 @@ const DetailRow = ({ icon: Icon, label, children }) => (
 
 export const Customers = () => {
   const { data: customers, loading, error, reload } = useAdminResource(getCustomers, []);
+  const { push } = useToast();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({ first_name: "", last_name: "", email: "", phone: "" });
+
+  const submitNew = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      await createCustomer(form);
+      push("Customer added. They can set their password using Forgot password.", "success");
+      setAddOpen(false);
+      setForm({ first_name: "", last_name: "", email: "", phone: "" });
+      reload();
+    } catch (err) {
+      push(err?.response?.data?.message || "Couldn't add this customer.", "error");
+    } finally { setSaving(false); }
+  };
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase();
@@ -61,7 +82,7 @@ export const Customers = () => {
 
   return (
     <div>
-      <PageHeader title="Customers" description="See who's buying, how often, and how much they've spent." />
+      <PageHeader title="Customers" description="See who's buying, how often, and how much they've spent." actions={<Button variant="gold" icon={Plus} onClick={() => setAddOpen(true)}>Add customer</Button>} />
 
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Customers" value={loading ? "—" : summary.total} icon={Users} tone="gold" />
@@ -173,6 +194,21 @@ export const Customers = () => {
             {/* TODO(backend): list this customer's recent orders once GET /admin/customers/:id/orders exists. */}
           </div>
         )}
+      </Modal>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add customer" size="sm" footer={<>
+        <Button variant="ghost" onClick={() => setAddOpen(false)}>Cancel</Button>
+        <Button variant="gold" type="submit" form="customer-form" disabled={saving}>{saving ? "Saving…" : "Add customer"}</Button>
+      </>}>
+        <form id="customer-form" onSubmit={submitNew}>
+          <div className="grid grid-cols-2 gap-3">
+            <FormField label="First name" htmlFor="customer-first" required><TextInput id="customer-first" data-autofocus required maxLength={80} value={form.first_name} onChange={(e) => setForm((s) => ({ ...s, first_name: e.target.value }))} /></FormField>
+            <FormField label="Last name" htmlFor="customer-last" required><TextInput id="customer-last" required maxLength={80} value={form.last_name} onChange={(e) => setForm((s) => ({ ...s, last_name: e.target.value }))} /></FormField>
+          </div>
+          <FormField label="Email" htmlFor="customer-email" required><TextInput id="customer-email" type="email" required value={form.email} onChange={(e) => setForm((s) => ({ ...s, email: e.target.value }))} /></FormField>
+          <FormField label="Phone" htmlFor="customer-phone" hint="Optional"><TextInput id="customer-phone" type="tel" maxLength={20} value={form.phone} onChange={(e) => setForm((s) => ({ ...s, phone: e.target.value }))} /></FormField>
+          <p className="text-xs text-zs-charcoal/55">A secure account is created. The customer can set their password from the Forgot password page.</p>
+        </form>
       </Modal>
     </div>
   );

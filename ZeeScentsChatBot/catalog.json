@@ -1,0 +1,52 @@
+{
+  "brand": "Zee Scents",
+  "website": "https://zeescents.com",
+  "whatsapp_display": "0315-4026023",
+  "whatsapp_url": "https://wa.me/923154026023",
+  "social": "@zeescents.pk",
+  "currency": "PKR",
+  "products": [
+    {
+      "name": "VENORIA",
+      "audience": "For Her",
+      "price": 1850,
+      "notes": [
+        "Rose",
+        "Jasmine",
+        "Vanilla",
+        "Musk",
+        "Fruity & Floral Notes"
+      ]
+    },
+    {
+      "name": "ORION",
+      "audience": "For Him",
+      "price": 1850,
+      "notes": [
+        "Bergamot",
+        "Lemon",
+        "Apple",
+        "Cinnamon",
+        "Rose",
+        "Amber",
+        "Musk",
+        "Woody Notes"
+      ]
+    },
+    {
+      "name": "White OUD",
+      "audience": "Oud",
+      "price": 1650,
+      "notes": [
+        "Oud",
+        "Rose",
+        "Saffron",
+        "Amber",
+        "Sandalwood",
+        "Musk"
+      ]
+    }
+  ],
+  "ordering": "Contact the WhatsApp team to arrange and confirm orders.",
+  "policies": "Delivery charges/times, payment methods, returns, stock, sizes, discounts and longevity are unconfirmed. Ask the WhatsApp team."
+}

@@ -103,3 +103,63 @@
 @media (prefers-reduced-motion: reduce) {
   .zs-root * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
+
+/* ─── Printable order receipt (components/OrderReceipt.jsx) ──────────────────
+   window.print() is called from the receipt overlay. Everything on the page
+   is hidden except the receipt paper (visibility is inheritable, so children
+   can opt back in), the paper is re-flowed to the top of the page, and the
+   colors are forced to print-safe black-on-white so it reads like a real slip
+   in light mode, dark mode and with "background graphics" switched off. */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+
+  html,
+  body,
+  .zs-root {
+    background: #ffffff !important;
+  }
+
+  body * {
+    visibility: hidden !important;
+  }
+
+  #zs-receipt-paper,
+  #zs-receipt-paper * {
+    visibility: visible !important;
+    color: #17140f !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    opacity: 1 !important;
+    filter: none !important;
+  }
+
+  #zs-receipt-paper {
+    position: static !important;
+    left: auto !important;
+    right: auto !important;
+    top: auto !important;
+    width: 100% !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background-color: #ffffff !important;
+    font-size: 13px;
+    line-height: 1.55;
+  }
+
+  #zs-receipt-paper .zs-display {
+    font-family: var(--zs-font-display), sans-serif !important;
+  }
+
+  /* Screen-only chrome (receipt toolbar, close button, hints). */
+  .zs-no-print {
+    display: none !important;
+  }
+}

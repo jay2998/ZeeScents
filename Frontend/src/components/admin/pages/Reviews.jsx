@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Star, Check, Flag, MessageSquare, Clock } from "lucide-react";
+import { Star, Check, Flag, MessageSquare, Clock, Plus, Image as ImageIcon } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatCard } from "../components/ui/StatCard";
 import { DataTable } from "../components/ui/DataTable";
@@ -7,7 +7,10 @@ import { StatusBadge } from "../components/ui/StatusBadge";
 import { FilterSelect } from "../components/ui/FilterSelect";
 import { useAdminResource } from "../hooks/useAdminResource";
 import { useToast } from "../components/ui/Toast";
-import { getReviews, moderateReview } from "../api/adminService";
+import { createReview, getProducts, getReviewScreenshot, getReviews, moderateReview } from "../api/adminService";
+import { Button } from "../components/ui/Button";
+import { Modal } from "../components/ui/Modal";
+import { FormField, TextArea, Select, TextInput } from "../components/ui/FormField";
 
 const STATUS_OPTIONS = [
   { value: "all", label: "All reviews" },
@@ -24,9 +27,14 @@ const Stars = ({ rating }) => (
 
 export const Reviews = () => {
   const { data: reviews, loading, error, reload, setData } = useAdminResource(getReviews, []);
+  const { data: products } = useAdminResource(getProducts, []);
   const { push } = useToast();
   const [status, setFilter] = useState("all");
   const [busyId, setBusyId] = useState(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [screenshotPreview, setScreenshotPreview] = useState(null);
+  const [form, setForm] = useState({ product_id: "", reviewer_name: "", source: "instagram", rating: "5", comment: "", status: "approved", screenshot: null });
 
   const filtered = useMemo(
     () => (reviews || []).filter((r) => status === "all" || r.status === status),
@@ -59,9 +67,33 @@ export const Reviews = () => {
     }
   };
 
+  const submitNew = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    try {
+      const payload = { ...form, product_id: Number(form.product_id), rating: Number(form.rating) };
+      await createReview(payload);
+      push("Review added.", "success");
+      setAddOpen(false);
+      setForm({ product_id: "", reviewer_name: "", source: "instagram", rating: "5", comment: "", status: "approved", screenshot: null });
+      reload();
+    } catch (err) {
+      push(err?.response?.data?.message || "Couldn't add this review.", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const showScreenshot = async (review) => {
+    try {
+      const blob = await getReviewScreenshot(review.id);
+      setScreenshotPreview({ name: review.customer_name, url: URL.createObjectURL(blob) });
+    } catch { push("Couldn't open the review screenshot.", "error"); }
+  };
+
   return (
     <div>
-      <PageHeader title="Reviews" description="Moderate customer feedback before it goes live on product pages." />
+      <PageHeader title="Reviews" description="Add customer feedback from social channels and moderate reviews before they go live." actions={<Button variant="gold" icon={Plus} onClick={() => setAddOpen(true)}>Add review</Button>} />
 
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Reviews" value={loading ? "—" : summary.total} icon={MessageSquare} tone="gold" />
@@ -95,6 +127,7 @@ export const Reviews = () => {
             { key: "customer_name", label: "Customer" },
             { key: "rating", label: "Rating", render: (r) => <Stars rating={Number(r.rating)} /> },
             { key: "comment", label: "Comment", render: (r) => <p className="line-clamp-2 max-w-xs text-zs-charcoal/70">{r.comment}</p> },
+            { key: "source", label: "Source", render: (r) => <div><span className="capitalize">{r.source || "website"}</span>{r.screenshot_path ? <button type="button" onClick={() => showScreenshot(r)} className="ml-2 inline-flex items-center gap-1 text-xs text-zs-gold underline"><ImageIcon size={12} /> Screenshot</button> : null}</div> },
             { key: "status", label: "Status", render: (r) => <StatusBadge value={r.status} /> },
             {
               key: "actions", label: "", className: "text-right",
@@ -132,6 +165,29 @@ export const Reviews = () => {
           </div>
         )}
       </section>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add customer review" size="lg" footer={<>
+        <Button variant="ghost" onClick={() => setAddOpen(false)}>Cancel</Button>
+        <Button variant="gold" form="review-form" type="submit" disabled={saving}>{saving ? "Saving…" : "Add review"}</Button>
+      </>}>
+        <form id="review-form" onSubmit={submitNew}>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="Product" htmlFor="review-product" required><Select id="review-product" required value={form.product_id} onChange={(e) => setForm((s) => ({ ...s, product_id: e.target.value }))}><option value="">Select product</option>{(products || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></FormField>
+            <FormField label="Reviewer name" htmlFor="reviewer-name" required><TextInput id="reviewer-name" required maxLength={160} value={form.reviewer_name} onChange={(e) => setForm((s) => ({ ...s, reviewer_name: e.target.value }))} placeholder="Name shown with the quote" /></FormField>
+            <FormField label="Review source" htmlFor="review-source" required><Select id="review-source" value={form.source} onChange={(e) => setForm((s) => ({ ...s, source: e.target.value }))}><option value="instagram">Instagram</option><option value="facebook">Facebook</option><option value="whatsapp">WhatsApp</option><option value="other">Other</option></Select></FormField>
+            <FormField label="Rating" htmlFor="review-rating" required><Select id="review-rating" value={form.rating} onChange={(e) => setForm((s) => ({ ...s, rating: e.target.value }))}>{[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} star{n === 1 ? "" : "s"}</option>)}</Select></FormField>
+          </div>
+          <FormField label="Review text" htmlFor="review-comment" required><TextArea id="review-comment" required rows={4} maxLength={5000} value={form.comment} onChange={(e) => setForm((s) => ({ ...s, comment: e.target.value }))} placeholder="Enter the customer's review as a quote" /></FormField>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField label="Website visibility" htmlFor="review-status" hint="Approved reviews appear on the homepage and product page."><Select id="review-status" value={form.status} onChange={(e) => setForm((s) => ({ ...s, status: e.target.value }))}><option value="approved">Publish now</option><option value="pending">Keep pending</option></Select></FormField>
+            <FormField label="Screenshot (optional)" htmlFor="review-screenshot" hint="JPG, PNG, WEBP or GIF, up to 10 MB. Stored privately for admin reference."><TextInput id="review-screenshot" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => setForm((s) => ({ ...s, screenshot: e.target.files?.[0] || null }))} /></FormField>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={!!screenshotPreview} onClose={() => { if (screenshotPreview?.url) URL.revokeObjectURL(screenshotPreview.url); setScreenshotPreview(null); }} title={`Review screenshot${screenshotPreview?.name ? ` — ${screenshotPreview.name}` : ""}`} size="lg">
+        {screenshotPreview && <img src={screenshotPreview.url} alt="Customer review screenshot" className="mx-auto max-h-[70vh] rounded-xl object-contain" />}
+      </Modal>
     </div>
   );
 };

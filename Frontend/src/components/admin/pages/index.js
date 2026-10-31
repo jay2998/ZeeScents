@@ -8,6 +8,7 @@ export * from "./Promotions";
 export * from "./Reviews";
 export * from "./Payments";
 export * from "./Stock";
+export * from "./Materials";
 export * from "./Purchases";
 export * from "./Finance";
 export * from "./Returns";

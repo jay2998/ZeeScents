@@ -2,12 +2,11 @@ import multer from "multer";
 import path from "path";
 import crypto from "crypto";
 import fs from "fs";
+import { fileURLToPath } from "url";
 
-// Ensure uploads directory exists
-const uploadDir = path.join(process.cwd(), "uploads");
-if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
-}
+// Resolve media against the application files, not Passenger's process cwd.
+export const UPLOAD_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../uploads");
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 // SECURITY: the saved file's extension must come from this fixed map, never
 // from file.originalname or the client-declared mimetype directly. Both are
@@ -36,7 +35,7 @@ const MIME_EXTENSIONS = {
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    cb(null, "uploads/");
+    cb(null, UPLOAD_DIR);
   },
   filename: (req, file, cb) => {
     const ext = MIME_EXTENSIONS[file.mimetype];
@@ -67,6 +66,14 @@ export const upload = multer({
   limits: { fileSize: 50 * 1024 * 1024 }, // 50MB limit
   fileFilter
 });
+
+export const cmsVideoUpload = multer({
+  storage,
+  limits: { fileSize: 50 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => file.mimetype === "video/mp4"
+    ? cb(null, true)
+    : cb(Object.assign(new Error("Brand film must be an MP4 video."), { status: 400 }), false),
+}).single("video");
 
 // ─── Product media: gallery images + one reel/demo video ────────────────────
 // Phone-shot reels in good quality (1080p, 30–60s) commonly land between
@@ -110,3 +117,37 @@ export const returnPhotosUpload = multer({
     cb(Object.assign(new Error("Photos must be JPG, PNG, WEBP or GIF images."), { status: 400 }), false);
   },
 }).array("photos", 4);
+
+// Review screenshots can contain private social profile details. Keep these
+// outside the public /api/uploads static directory and serve them only from
+// an authenticated admin route.
+const privateReviewDir = path.join(process.cwd(), "private_uploads", "reviews");
+if (!fs.existsSync(privateReviewDir)) fs.mkdirSync(privateReviewDir, { recursive: true });
+const REVIEW_IMAGE_EXTENSIONS = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif" };
+export const reviewScreenshotUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, privateReviewDir),
+    filename: (_req, file, cb) => cb(null, `review_${Date.now()}_${crypto.randomBytes(8).toString("hex")}${REVIEW_IMAGE_EXTENSIONS[file.mimetype] || ".img"}`),
+  }),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => REVIEW_IMAGE_EXTENSIONS[file.mimetype]
+    ? cb(null, true)
+    : cb(Object.assign(new Error("Review screenshots must be JPG, PNG, WEBP or GIF images."), { status: 400 }), false),
+}).single("screenshot");
+
+// Courier receipts contain shipment/account details and stay outside public uploads.
+const privateShipmentReceiptDir = path.join(process.cwd(), "private_uploads", "shipment_receipts");
+if (!fs.existsSync(privateShipmentReceiptDir)) fs.mkdirSync(privateShipmentReceiptDir, { recursive: true });
+const SHIPMENT_RECEIPT_EXTENSIONS = {
+  "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "application/pdf": ".pdf",
+};
+export const shipmentReceiptUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, privateShipmentReceiptDir),
+    filename: (_req, file, cb) => cb(null, `shipment_${Date.now()}_${crypto.randomBytes(8).toString("hex")}${SHIPMENT_RECEIPT_EXTENSIONS[file.mimetype] || ".bin"}`),
+  }),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => SHIPMENT_RECEIPT_EXTENSIONS[file.mimetype]
+    ? cb(null, true)
+    : cb(Object.assign(new Error("Courier receipts must be JPG, PNG, WEBP or PDF files."), { status: 400 }), false),
+}).single("receipt");

@@ -13,3 +13,8 @@ export const scrollToImmediate = (top = 0) => {
   if (instance) instance.scrollTo(top, { immediate: true, force: true });
   else window.scrollTo({ top, left: 0, behavior: "instant" });
 };
+
+export const scrollToTop = () => {
+  if (instance) instance.scrollTo(0);
+  else window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+};

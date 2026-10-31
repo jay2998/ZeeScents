@@ -6,6 +6,7 @@ import { useToast } from "./ui/Toast";
 import {
   fulfillOrder,
   getFulfillment,
+  getShipmentReceipt,
   markOrderDelivered,
   markReturnedToSender,
   updateOrderStatus,
@@ -16,6 +17,14 @@ const formatDateTime = (value) =>
   value ? new Date(value).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 const NO_TRACKING = "Own delivery";
 const OTHER = "__other";
+const localDate = () => {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+const localTime = () => {
+  const date = new Date();
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+};
 
 const EVENT_LABEL = {
   placed: "Order placed",
@@ -38,6 +47,10 @@ const ShipmentForm = ({ couriers, initial, submitLabel, notifyLabel, notifyDefau
     otherCourier: knownCourier ? "" : initial?.courier || "",
     tracking_number: initial?.tracking_number || "",
     tracking_url: initial?.tracking_url || "",
+    courier_branch: initial?.courier_branch || "",
+    handover_date: localDate(),
+    handover_time: localTime(),
+    receipt: null,
     note: initial?.note || "",
     notify: notifyDefault,
   });
@@ -49,7 +62,7 @@ const ShipmentForm = ({ couriers, initial, submitLabel, notifyLabel, notifyDefau
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit({ courier, tracking_number: noTracking ? "" : form.tracking_number.trim(), tracking_url: form.tracking_url.trim(), note: form.note.trim(), notify: form.notify });
+        onSubmit({ courier, tracking_number: noTracking ? "" : form.tracking_number.trim(), tracking_url: form.tracking_url.trim(), note: form.note.trim(), notify: form.notify, courier_branch: form.courier_branch.trim(), handover_date: form.handover_date, handover_time: form.handover_time, receipt: form.receipt });
       }}
       className="rounded-xl border border-zs-beigeLine bg-white p-4"
     >
@@ -88,6 +101,22 @@ const ShipmentForm = ({ couriers, initial, submitLabel, notifyLabel, notifyDefau
           <TextInput id="fl-url" type="url" placeholder="https://" value={form.tracking_url} onChange={set("tracking_url")} />
         </FormField>
       )}
+      {!initial && <>
+        <FormField label="Courier branch" htmlFor="fl-branch" required hint="Which branch or office accepted the parcel?">
+          <TextInput id="fl-branch" required maxLength={120} value={form.courier_branch} onChange={set("courier_branch")} />
+        </FormField>
+        <div className="grid grid-cols-2 gap-x-4">
+          <FormField label="Handover date" htmlFor="fl-handover-date" required>
+            <TextInput id="fl-handover-date" type="date" required value={form.handover_date} onChange={set("handover_date")} />
+          </FormField>
+          <FormField label="Handover time" htmlFor="fl-handover-time" required>
+            <TextInput id="fl-handover-time" type="time" required value={form.handover_time} onChange={set("handover_time")} />
+          </FormField>
+        </div>
+        <FormField label="Courier receipt" htmlFor="fl-receipt" required hint="Upload the courier's cash or booking receipt (JPG, PNG, WEBP or PDF; max 10 MB).">
+          <TextInput id="fl-receipt" type="file" required accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf" onChange={(e) => setForm({ ...form, receipt: e.target.files?.[0] || null })} />
+        </FormField>
+      </>}
       <FormField label="Internal note" htmlFor="fl-note" hint="Only visible to staff — e.g. COD amount on the slip, packed by, parcel weight.">
         <TextArea id="fl-note" className="min-h-[60px]" value={form.note} onChange={set("note")} />
       </FormField>
@@ -142,12 +171,17 @@ export const FulfillmentPanel = ({ orderId, onChanged }) => {
 
   if (!detail) return <div className="mb-5 h-28 animate-pulse rounded-xl bg-zs-beige" />;
 
-  const { order, shipment, events, couriers } = detail;
+  const { order, shipment, events = [], couriers = [] } = detail;
+  // A partial/malformed payload must not crash the whole admin tree (React
+  // unmounts everything when a component throws) — show a graceful message.
+  if (!order) {
+    return <p className="mb-5 rounded-xl border border-dashed border-zs-beigeLine p-4 text-center text-sm text-zs-charcoal/50">Couldn't load fulfillment details for this order.</p>;
+  }
   const unpaidOnline = order.payment_method === "jazzcash" && !["paid", "partially_refunded"].includes(order.payment_status);
   const copy = (text) => navigator.clipboard?.writeText(text).then(() => push("Copied.", "success")).catch(() => {});
   const label = {
-    pending: ["Unconfirmed", "bg-amber-50 text-amber-700 ring-amber-200"],
-    processing: ["Unfulfilled", "bg-amber-50 text-amber-700 ring-amber-200"],
+    pending: ["Unconfirmed", "bg-zs-gold/15 text-zs-gold ring-zs-gold/30"],
+    processing: ["Unfulfilled", "bg-zs-gold/15 text-zs-gold ring-zs-gold/30"],
     shipped: ["Fulfilled · in transit", "bg-violet-50 text-violet-700 ring-violet-200"],
     delivered: ["Delivered", "bg-emerald-50 text-emerald-700 ring-emerald-200"],
     cancelled: ["Cancelled", "bg-red-50 text-red-700 ring-red-200"],
@@ -162,7 +196,7 @@ export const FulfillmentPanel = ({ orderId, onChanged }) => {
 
       <div className="rounded-xl bg-zs-beige/40 p-4">
         {unpaidOnline && ["pending", "processing"].includes(order.status) && (
-          <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <p className="mb-3 rounded-lg bg-zs-gold/15 px-3 py-2 text-xs text-zs-gold-dark">
             Waiting for the customer's JazzCash payment — you can confirm and ship once it's received.
           </p>
         )}
@@ -183,10 +217,24 @@ export const FulfillmentPanel = ({ orderId, onChanged }) => {
                   </p>
                 ) : null}
                 <p className="mt-1 text-xs text-zs-charcoal/50">
-                  Shipped {formatDateTime(shipment.shipped_at)}
+                  Shipped {formatDateTime(shipment.handover_at || shipment.shipped_at)}
+                  {shipment.courier_branch ? ` · handed over at ${shipment.courier_branch}` : ""}
                   {order.delivered_at ? ` · delivered ${formatDateTime(order.delivered_at)}` : ""}
                   {shipment.customer_notified ? " · customer emailed" : " · customer not emailed"}
                 </p>
+                {shipment.courier_receipt_path ? <button type="button" className="mt-2 text-xs font-medium text-zs-gold hover:underline" onClick={async () => {
+                  const preview = window.open("", "_blank");
+                  try {
+                    const response = await getShipmentReceipt(orderId);
+                    const url = URL.createObjectURL(response.data);
+                    if (preview) preview.location = url;
+                    else { const link = document.createElement("a"); link.href = url; link.target = "_blank"; link.rel = "noreferrer"; link.click(); }
+                    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+                  } catch (error) {
+                    preview?.close();
+                    push(error?.response?.data?.message || "Couldn't open the courier receipt.", "error");
+                  }
+                }}>View courier receipt</button> : null}
               </div>
               {shipment.tracking_url ? (
                 <a href={shipment.tracking_url} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-xs font-medium text-zs-gold hover:underline">

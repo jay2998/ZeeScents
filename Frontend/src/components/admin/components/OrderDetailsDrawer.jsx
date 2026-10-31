@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X, Phone, Mail, MapPin, MessageCircle } from "lucide-react";
+import { X, Phone, Mail, MapPin, MessageCircle, Printer } from "lucide-react";
 import { StatusBadge } from "./ui/StatusBadge";
 import { getOrderItems, getOrderReturns, getOrderMoney } from "../api/adminService";
 import { FulfillmentPanel } from "./FulfillmentPanel";
@@ -82,8 +82,9 @@ const NotProvided = () => <span className="italic text-zs-charcoal/40">Not provi
  * onClose: close the drawer
  * onStatusChange(order, newStatus): called after the status is saved, so the
  *   parent can update its own list/state.
+ * onPrint(order): opens the printable receipt for this order (optional).
  */
-export const OrderDetailsDrawer = ({ order, onClose, onStatusChange }) => {
+export const OrderDetailsDrawer = ({ order, onClose, onStatusChange, onPrint }) => {
   const [items, setItems] = useState([]);
   const [itemsLoading, setItemsLoading] = useState(false);
   const [returns, setReturns] = useState([]);
@@ -149,9 +150,20 @@ export const OrderDetailsDrawer = ({ order, onClose, onStatusChange }) => {
               </p>
             ) : null}
           </div>
-          <button aria-label="Close order details" onClick={onClose} className="rounded-full p-1.5 text-zs-charcoal/50 hover:bg-zs-beige">
-            <X size={18} />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              title="Print receipt"
+              aria-label="Print receipt for this order"
+              onClick={() => onPrint?.(order)}
+              className="rounded-full p-1.5 text-zs-charcoal/50 hover:bg-zs-gold/10 hover:text-zs-gold"
+            >
+              <Printer size={18} strokeWidth={1.75} />
+            </button>
+            <button aria-label="Close order details" onClick={onClose} className="rounded-full p-1.5 text-zs-charcoal/50 hover:bg-zs-beige">
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         <div className="mb-5 flex items-center gap-2">

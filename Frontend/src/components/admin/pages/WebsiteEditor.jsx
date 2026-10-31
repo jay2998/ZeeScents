@@ -20,7 +20,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { getCmsPages, updateCmsSection, reorderCmsSections, uploadCmsImage, getProducts } from "../api/adminService";
+import { getCmsPages, updateCmsSection, reorderCmsSections, uploadCmsImage, uploadCmsVideo, getProducts } from "../api/adminService";
 import { useToast } from "../components/ui/Toast";
 import { resolveImg } from "../../../utils/resolveImg";
 
@@ -51,6 +51,10 @@ const RANGE_KEYS = new Set(["overlay"]);
 // Comma-separated list of product slugs — read this way by ProductSection.jsx
 // and BestSeller.jsx (state.site.sections[id].content.product_slugs).
 const PRODUCT_SLUGS_KEYS = new Set(["product_slugs"]);
+const CMS_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const getImageUploadError = (err) => err?.response?.data?.message ||
+  (err?.request ? "Could not reach the image upload API. Check the connection and try again." : err?.message) ||
+  "Image upload failed. Try again.";
 // Repeatable object-array fields — Collections' `cards`, Fragrance Guide's
 // `cards`, and Reviews' `reviews` all live here. Sub-field type is inferred
 // per item the same way top-level fields are (name-based heuristics below).
@@ -179,12 +183,42 @@ export const WebsiteEditor = () => {
 
   const handleImageUpload = async (key, file) => {
     if (!file) return;
+    if (!CMS_IMAGE_TYPES.has(file.type)) {
+      push("Use a JPG, PNG, WEBP, or GIF image.", "error");
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      push("The image must be 50 MB or smaller.", "error");
+      return;
+    }
     setUploadingKey(key);
     try {
       const imageUrl = await uploadCmsImage(file);
       handleFieldChange(key, imageUrl);
     } catch (err) {
-      push("Image upload failed. Try again.", "error");
+      push(getImageUploadError(err), "error");
+    } finally {
+      setUploadingKey(null);
+    }
+  };
+
+  const handleBrandFilmUpload = async (file) => {
+    if (!file) return;
+    if (file.type !== "video/mp4" || !file.name.toLowerCase().endsWith(".mp4")) {
+      push("Choose an MP4 video file.", "error");
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      push("The brand film must be 50 MB or smaller.", "error");
+      return;
+    }
+    setUploadingKey("video_url");
+    try {
+      const videoUrl = await uploadCmsVideo(file);
+      handleFieldChange("video_url", videoUrl);
+      push("Brand film uploaded. Save changes to publish it.", "success");
+    } catch (err) {
+      push(err?.response?.data?.message || "Video upload failed. Try again.", "error");
     } finally {
       setUploadingKey(null);
     }
@@ -386,6 +420,23 @@ export const WebsiteEditor = () => {
                     {Object.keys(formData).map((key) => {
                       const label = <span className="capitalize">{key.replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2")}</span>;
 
+                      if (key === "video_url" && selectedSection.id === "brand-film") {
+                        const isUploading = uploadingKey === key;
+                        const videoUrl = String(formData[key] || "");
+                        const isMp4Url = /\.mp4(?:$|[?#])/i.test(videoUrl);
+                        return (
+                          <FormField key={key} label="Brand film (MP4)" hint="Upload a video or paste a direct MP4 URL. The video appears as the background of this section on the home page. Maximum 50 MB; 720p or higher is recommended.">
+                            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-zs-beigeLine bg-zs-beige/30 px-4 py-5 text-sm text-zs-charcoal/65 transition-colors hover:border-zs-gold/40 hover:bg-zs-gold/5">
+                              {isUploading ? <Loader2 size={17} className="animate-spin text-zs-gold" /> : <UploadCloud size={17} className="text-zs-gold" />}
+                              <span>{isUploading ? "Uploading video..." : videoUrl ? "Replace brand film with an MP4" : "Choose an MP4 video"}</span>
+                              <input type="file" accept="video/mp4,.mp4" className="hidden" disabled={isUploading} onChange={(e) => handleBrandFilmUpload(e.target.files?.[0])} />
+                            </label>
+                            <TextInput className="mt-2" type="text" value={videoUrl} onChange={(e) => handleFieldChange(key, e.target.value)} placeholder="Or paste a direct https://.../brand-film.mp4 URL" />
+                            {isMp4Url ? <video className="mt-3 aspect-video w-full rounded-xl bg-black object-contain" src={resolveImg(videoUrl)} controls playsInline preload="metadata" /> : videoUrl ? <p className="mt-1 text-xs text-zs-gold">This link is not a direct MP4 file. Upload an MP4 or enter a direct .mp4 URL.</p> : null}
+                          </FormField>
+                        );
+                      }
+
                       // Real image upload — drag/drop or click, with a URL fallback for
                       // pasting an already-hosted image instead of uploading a new file.
                       if (IMAGE_KEYS.has(key)) {
@@ -423,7 +474,7 @@ export const WebsiteEditor = () => {
                               )}
                               <input
                                 type="file"
-                                accept="image/*"
+                                accept=".jpg,.jpeg,.png,.webp,.gif"
                                 ref={(el) => (fileInputRefs.current[key] = el)}
                                 className="hidden"
                                 onChange={(e) => handleImageUpload(key, e.target.files?.[0])}
@@ -707,15 +758,17 @@ const ImagesUploadField = ({ value, onChange }) => {
   const urls = toImageArray(value);
 
   const uploadFiles = async (fileList) => {
-    const files = Array.from(fileList || []).filter((f) => f.type.startsWith("image/"));
+    const selected = Array.from(fileList || []);
+    const files = selected.filter((f) => CMS_IMAGE_TYPES.has(f.type));
+    if (files.length !== selected.length) push("Use JPG, PNG, WEBP, or GIF images.", "error");
     if (!files.length) return;
     setUploading(true);
     const added = [];
     for (const file of files) {
       try {
         added.push(await uploadCmsImage(file));
-      } catch {
-        push(`Couldn't upload ${file.name}.`, "error");
+      } catch (err) {
+        push(`${file.name}: ${getImageUploadError(err)}`, "error");
       }
     }
     if (added.length) onChange([...urls, ...added]);
@@ -772,7 +825,7 @@ const ImagesUploadField = ({ value, onChange }) => {
         </button>
       </div>
 
-      <input ref={inputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => uploadFiles(e.target.files)} />
+      <input ref={inputRef} type="file" accept=".jpg,.jpeg,.png,.webp,.gif" multiple className="hidden" onChange={(e) => uploadFiles(e.target.files)} />
     </div>
   );
 };
@@ -795,7 +848,7 @@ const Toggle = ({ label, checked, onChange }) => (
       aria-hidden="true"
       className={"flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 " + (checked ? "bg-zs-gold" : "bg-zs-charcoal/20")}
     >
-      <span className={"h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 " + (checked ? "translate-x-5" : "translate-x-0")} />
+      <span className={"zs-knob h-5 w-5 rounded-full shadow-sm transition-transform duration-200 " + (checked ? "translate-x-5" : "translate-x-0")} />
     </span>
   </button>
 );
@@ -843,11 +896,21 @@ const RepeatableListField = ({ label, items, emptyItem, onChange }) => {
 
   const handleUpload = async (index, fieldName, file) => {
     if (!file) return;
+    if (!CMS_IMAGE_TYPES.has(file.type)) {
+      push("Use a JPG, PNG, WEBP, or GIF image.", "error");
+      return;
+    }
+    if (file.size > 50 * 1024 * 1024) {
+      push("The image must be 50 MB or smaller.", "error");
+      return;
+    }
     const uploadKey = `${index}-${fieldName}`;
     setUploadingAt(uploadKey);
     try {
       const imageUrl = await uploadCmsImage(file);
       updateItem(index, fieldName, imageUrl);
+    } catch (err) {
+      push(getImageUploadError(err), "error");
     } finally {
       setUploadingAt(null);
     }
@@ -917,7 +980,7 @@ const RepeatableListField = ({ label, items, emptyItem, onChange }) => {
                           <img src={resolveImg(value)} alt="" className="h-6 w-6 rounded object-cover" />
                         ) : <ImageIcon size={13} />}
                         <span className="truncate">{isUploading ? "Uploading..." : value ? "Replace" : "Upload image"}</span>
-                        <input type="file" accept="image/*" className="hidden" disabled={isUploading} onChange={(e) => handleUpload(index, fieldName, e.target.files?.[0])} />
+                        <input type="file" accept=".jpg,.jpeg,.png,.webp,.gif" className="hidden" disabled={isUploading} onChange={(e) => handleUpload(index, fieldName, e.target.files?.[0])} />
                       </label>
                       <input
                         type="text"

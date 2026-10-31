@@ -14,7 +14,6 @@ import {
   Play,
 } from "lucide-react";
 import { fetchProductBySlug } from "../features/products/productsThunks";
-import { openLogin } from "../store/slice/Uislice";
 import { formatPrice, getDiscountInfo } from "../utils/price";
 import { useShipping } from "../utils/shipping";
 import { isSoldOut, maxQuantity, stockOf, useProductActions } from "../hooks/useProductActions";
@@ -56,8 +55,9 @@ const RatingStars = ({ rating, size = 14 }) => (
 );
 
 // ─── Write a review — star picker + comment, posted to the real backend ───
-const WriteReview = ({ productId, isAuthenticated, onSubmitted }) => {
-  const dispatch = useDispatch();
+const WriteReview = ({ productId, onSubmitted }) => {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [comment, setComment] = useState("");
   const [selectedRating, setSelectedRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
@@ -67,21 +67,22 @@ const WriteReview = ({ productId, isAuthenticated, onSubmitted }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!isAuthenticated) {
-      dispatch(openLogin());
+    if (!comment.trim() || selectedRating === 0) {
+      setError("Choose a star rating and write your review.");
       return;
     }
-    if (!comment.trim() || selectedRating === 0) return;
 
     setSubmitting(true);
     setError("");
     try {
-      await submitReviewRequest({ product_id: productId, rating: selectedRating, comment: comment.trim() });
+      await submitReviewRequest({ product_id: productId, reviewer_name: name.trim(), reviewer_email: email.trim(), rating: selectedRating, comment: comment.trim() });
       setSubmitted(true);
+      setName("");
+      setEmail("");
       setComment("");
       setSelectedRating(0);
       onSubmitted?.();
-      setTimeout(() => setSubmitted(false), 3000);
+      setTimeout(() => setSubmitted(false), 5000);
     } catch (err) {
       setError(err.response?.data?.message || "We couldn't submit your review. Please try again.");
     } finally {
@@ -92,13 +93,33 @@ const WriteReview = ({ productId, isAuthenticated, onSubmitted }) => {
   return (
     <div className="rounded-lg bg-[#f8f8f8] p-6 sm:p-8">
       <h3 className="text-lg font-medium text-black">Write a review</h3>
-      <p className="mt-1 text-sm text-[#000000]/55">
-        {isAuthenticated
-          ? "Share what you thought — it helps other shoppers decide."
-          : "Log in to write a review — only customers who've purchased this product can review it."}
-      </p>
+      <p className="mt-1 text-sm text-[#000000]/55">Share what you thought. Use the email from your order so we can verify your purchase; your review will appear after approval.</p>
 
       <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input
+            type="text"
+            aria-label="Your name"
+            required
+            maxLength={160}
+            autoComplete="name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Your name"
+            className="w-full rounded-lg border border-[#000000]/12 bg-white px-4 py-3 text-sm text-[#000000] outline-none placeholder:text-[#000000]/35 focus:border-[#000000]/35"
+          />
+          <input
+            type="email"
+            aria-label="Email used for your order"
+            required
+            maxLength={255}
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Email used for your order"
+            className="w-full rounded-lg border border-[#000000]/12 bg-white px-4 py-3 text-sm text-[#000000] outline-none placeholder:text-[#000000]/35 focus:border-[#000000]/35"
+          />
+        </div>
         <div className="flex items-center gap-1">
           {Array.from({ length: 5 }).map((_, i) => {
             const value = i + 1;
@@ -127,6 +148,7 @@ const WriteReview = ({ productId, isAuthenticated, onSubmitted }) => {
           onChange={(e) => setComment(e.target.value)}
           placeholder="Tell us how it wears, how long it lasts, and how it made you feel..."
           rows={4}
+          maxLength={5000}
           className="w-full resize-none rounded-lg border border-[#000000]/12 bg-white px-4 py-3 text-sm text-[#000000] outline-none placeholder:text-[#000000]/35 focus:border-[#000000]/35"
         />
 
@@ -135,7 +157,7 @@ const WriteReview = ({ productId, isAuthenticated, onSubmitted }) => {
         <div className="flex items-center gap-4">
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || submitted}
             className="flex h-11 items-center justify-center gap-2 rounded-full bg-[#000000] px-6 text-sm font-medium text-white transition-colors hover:bg-[#c9a96e] disabled:opacity-60"
           >
             {submitted ? (
@@ -144,12 +166,12 @@ const WriteReview = ({ productId, isAuthenticated, onSubmitted }) => {
               </>
             ) : (
               <>
-                <Send size={15} /> {isAuthenticated ? (submitting ? "Submitting..." : "Submit Review") : "Log in to review"}
+                <Send size={15} /> {submitting ? "Submitting..." : "Submit Review"}
               </>
             )}
           </button>
           {submitted && (
-            <span className="text-sm text-[#000000]/50">Thanks for your feedback!</span>
+            <span className="text-sm text-[#000000]/50">Thanks! Your review is awaiting approval.</span>
           )}
         </div>
       </form>
@@ -158,7 +180,7 @@ const WriteReview = ({ productId, isAuthenticated, onSubmitted }) => {
 };
 
 // ─── Reviews section — real summary/list, and the review form ────────────
-const ReviewsSection = ({ productId, isAuthenticated }) => {
+const ReviewsSection = ({ productId }) => {
   const [reviews, setReviews] = useState([]);
   const [summary, setSummary] = useState({ avg_rating: 0, total_reviews: 0 });
   const [loading, setLoading] = useState(true);
@@ -223,7 +245,7 @@ const ReviewsSection = ({ productId, isAuthenticated }) => {
 
         {/* Write a review — right, alongside the summary */}
         <div className="w-full lg:w-[55%]">
-          <WriteReview productId={productId} isAuthenticated={isAuthenticated} onSubmitted={load} />
+          <WriteReview productId={productId} onSubmitted={load} />
         </div>
       </div>
 
@@ -234,7 +256,7 @@ const ReviewsSection = ({ productId, isAuthenticated }) => {
             <div key={r.id} className="flex flex-col gap-1.5 py-5">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-medium text-[#000000]">
-                  {r.first_name} {r.last_name?.[0] ? `${r.last_name[0]}.` : ""}
+                  {r.reviewer_name || `${r.first_name || "Customer"} ${r.last_name?.[0] ? `${r.last_name[0]}.` : ""}`}
                 </span>
                 <span className="text-xs text-[#000000]/40">
                   {new Date(r.created_at).toLocaleDateString()}
@@ -275,7 +297,6 @@ const ProductDetails = ({ breadcrumbBase = "/shops" }) => {
   const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
 
-  const isAuthenticated = useSelector((state) => state.auth.isAuthenticated);
   const { currentProduct: product, loading } = useSelector((state) => state.products);
   const [reviewSummary, setReviewSummary] = useState({ avg_rating: 0, total_reviews: 0 });
   const { addToBag, buyNow, toggleWish, isWishlisted, pending, error } = useProductActions(product);
@@ -550,7 +571,7 @@ const ProductDetails = ({ breadcrumbBase = "/shops" }) => {
 
         {/* ─── Reviews (full width, own breathing room) ────────────────── */}
         <div id="reviews" className="mt-16 scroll-mt-28 border-t border-black/10 pt-14 sm:mt-20 sm:pt-16">
-          <ReviewsSection productId={product.id} isAuthenticated={isAuthenticated} />
+          <ReviewsSection productId={product.id} />
         </div>
       </div>
     </section>

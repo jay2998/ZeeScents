@@ -3,6 +3,8 @@ import { withTransaction } from "../../utils/transaction.js";
 import { addOrderEvent } from "../../utils/orderEvents.js";
 import { notifyOrderStatus } from "../orders/order.notify.js";
 import { InventoryService } from "../inventory/inventory.service.js";
+import fs from "fs";
+import path from "path";
 
 // Couriers commonly used for domestic delivery in Pakistan. "Own delivery"
 // covers the store's own rider, where there's no tracking number.
@@ -19,6 +21,22 @@ function cleanShipment({ courier, tracking_number, tracking_url, note }) {
   if (cleanCourier !== NO_TRACKING && tracking.length < 3) throw httpError("Enter the tracking number from the courier's receipt.");
   if (url && !/^https?:\/\/\S+$/i.test(url)) throw httpError("The tracking link must start with http:// or https://");
   return { courier: cleanCourier, tracking: tracking || null, url: url || null, note: String(note || "").trim().slice(0, 500) || null };
+}
+
+function cleanHandover(body) {
+  const date = String(body.handover_date || "").trim();
+  const time = String(body.handover_time || "").trim();
+  const branch = String(body.courier_branch || "").trim().slice(0, 120);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) {
+    throw httpError("Enter the date and time the parcel was handed to the courier.");
+  }
+  const [year, month, day] = date.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day || Number(time.slice(0, 2)) > 23 || Number(time.slice(3, 5)) > 59) {
+    throw httpError("Enter a valid courier handover date and time.");
+  }
+  if (!branch) throw httpError("Enter the courier branch or office.");
+  return { branch, handoverAt: `${date} ${time}:00` };
 }
 
 const describeShipment = ({ courier, tracking }) =>
@@ -53,7 +71,7 @@ export class FulfillmentService {
     );
     if (!order) throw httpError("Order not found", 404);
     const [shipments] = await pool.query(
-      `SELECT id, courier_name AS courier, tracking_number, tracking_url, note, status, customer_notified, shipped_at, delivered_at
+      `SELECT id, courier_name AS courier, tracking_number, tracking_url, note, courier_branch, handover_at, courier_receipt_path, status, customer_notified, shipped_at, delivered_at
        FROM shipments WHERE order_id = ? ORDER BY id DESC`,
       [orderId]
     );
@@ -66,9 +84,12 @@ export class FulfillmentService {
 
   // Creates the shipment and marks the order shipped — the "Fulfill items"
   // step. Confirms the order too if it was still pending.
-  static async fulfill(orderId, body) {
+  static async fulfill(orderId, body, receiptFile) {
     const shipment = cleanShipment(body);
-    const notify = body.notify !== false;
+    const handover = cleanHandover(body);
+    if (!receiptFile) throw httpError("Upload the courier receipt.");
+    const notify = body.notify !== false && body.notify !== "false";
+    try {
     await withTransaction(async (connection) => {
       const order = await lockOrder(connection, orderId);
       if (!["pending", "processing"].includes(order.status)) {
@@ -80,21 +101,38 @@ export class FulfillmentService {
         await addOrderEvent(connection, orderId, { actor: "admin", type: "confirmed", message: "Order confirmed." });
       }
       await connection.query(
-        `INSERT INTO shipments (order_id, courier_name, tracking_number, tracking_url, note, customer_notified, status, shipped_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'in_transit', NOW())`,
-        [orderId, shipment.courier, shipment.tracking, shipment.url, shipment.note, notify]
+        `INSERT INTO shipments (order_id, courier_name, tracking_number, tracking_url, note, courier_branch, handover_at, courier_receipt_path, customer_notified, status, shipped_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'in_transit', ?)`,
+        [orderId, shipment.courier, shipment.tracking, shipment.url, shipment.note, handover.branch, handover.handoverAt, receiptFile.filename, notify, handover.handoverAt]
       );
       await connection.query(
-        "UPDATE orders SET status = 'shipped', confirmed_at = COALESCE(confirmed_at, NOW()), shipped_at = NOW() WHERE id = ?",
-        [orderId]
+        "UPDATE orders SET status = 'shipped', confirmed_at = COALESCE(confirmed_at, NOW()), shipped_at = ? WHERE id = ?",
+        [handover.handoverAt, orderId]
       );
       // The reserved units leave stock now, at today's average cost.
       await InventoryService.ship(connection, orderId);
       await addOrderEvent(connection, orderId, { actor: "admin", type: "fulfilled", message: describeShipment(shipment) });
       if (shipment.note) await addOrderEvent(connection, orderId, { actor: "admin", type: "note", message: shipment.note, visible: false });
     });
+    } catch (error) {
+      try { fs.unlinkSync(receiptFile.path); } catch { /* already removed */ }
+      throw error;
+    }
     if (notify) void notifyOrderStatus(orderId, "shipped");
     return FulfillmentService.detail(orderId);
+  }
+
+  static async receiptPath(orderId) {
+    const [[shipment]] = await pool.query(
+      "SELECT courier_receipt_path FROM shipments WHERE order_id = ? ORDER BY id DESC LIMIT 1",
+      [orderId]
+    );
+    if (!shipment) throw httpError("Shipment not found.", 404);
+    const filename = path.basename(String(shipment.courier_receipt_path || ""));
+    if (!filename) throw httpError("No courier receipt was uploaded for this shipment.", 404);
+    const filePath = path.join(process.cwd(), "private_uploads", "shipment_receipts", filename);
+    if (!fs.existsSync(filePath)) throw httpError("The courier receipt file is missing.", 404);
+    return filePath;
   }
 
   // Fixes a typo'd tracking number or courier after shipping.

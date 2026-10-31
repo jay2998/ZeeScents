@@ -1,6 +1,7 @@
 import pool from "../../config/db.js";
+import { config } from "../../config/env.js";
 import crypto from "crypto";
-import { sendOrderConfirmationEmail, sendNewOrderAlertEmail } from "../../utils/email.js";
+import { sendOrderConfirmationEmail, sendNewOrderAlertEmail, sendAdminNewOrderEmail } from "../../utils/email.js";
 import { CartService } from "../cart/cart.service.js";
 import { withTransaction } from "../../utils/transaction.js";
 import { computeFinalPrice } from "../../utils/discount.js";
@@ -124,6 +125,61 @@ async function fulfillmentFor(orderIds) {
 }
 
 export class OrderService {
+  static async createAdminOrder({ customer_id, items, shipping_address, payment_method = "cod" }, adminId) {
+    const customerId = Number(customer_id);
+    if (!Number.isInteger(customerId) || customerId < 1) throw Object.assign(new Error("Choose a customer."), { status: 400 });
+    if (!shipping_address || typeof shipping_address !== "object") throw Object.assign(new Error("Shipping details are required."), { status: 400 });
+    if (!String(shipping_address.fullName || "").trim() || !String(shipping_address.phone || "").trim() || !String(shipping_address.line1 || "").trim() || !String(shipping_address.city || "").trim()) {
+      throw Object.assign(new Error("Recipient, phone, street address and city are required."), { status: 400 });
+    }
+    if (!["cod", "jazzcash", "easypaisa"].includes(payment_method)) throw Object.assign(new Error("Choose a valid payment method."), { status: 400 });
+    const lines = (Array.isArray(items) ? items : []).map((line) => ({ product_id: Number(line.product_id), quantity: Math.trunc(Number(line.quantity)) }));
+    if (!lines.length || lines.some((line) => !Number.isInteger(line.product_id) || line.product_id < 1 || !Number.isInteger(line.quantity) || line.quantity < 1)) {
+      throw Object.assign(new Error("Add at least one product with a valid quantity."), { status: 400 });
+    }
+    const quantities = new Map();
+    for (const line of lines) quantities.set(line.product_id, (quantities.get(line.product_id) || 0) + line.quantity);
+    const uniqueLines = [...quantities].map(([product_id, quantity]) => ({ product_id, quantity }));
+    const cleanAddress = Object.fromEntries(["fullName", "phone", "line1", "line2", "city", "state", "postalCode", "country"].map((key) => [key, String(shipping_address[key] || "").trim()]));
+    if (!/^\+?\d{10,15}$/.test(cleanAddress.phone.replace(/[\s()-]/g, ""))) throw Object.assign(new Error("Enter a valid phone number."), { status: 400 });
+
+    return withTransaction(async (connection) => {
+      const [[customer]] = await connection.query(
+        `SELECT u.id, u.email, u.first_name, u.last_name, cp.phone AS profile_phone
+         FROM users u LEFT JOIN customer_profiles cp ON cp.user_id = u.id WHERE u.id = ? AND u.role = 'customer'`, [customerId]
+      );
+      if (!customer) throw Object.assign(new Error("Customer not found."), { status: 404 });
+      const [products] = await connection.query(
+        "SELECT id, name, price, discount_type, discount_value, stock_quantity, status FROM products WHERE id IN (?) ORDER BY id FOR UPDATE",
+        [uniqueLines.map((line) => line.product_id)]
+      );
+      const byId = new Map(products.map((product) => [Number(product.id), product]));
+      const orderItems = uniqueLines.map((line) => {
+        const product = byId.get(line.product_id);
+        if (!product || product.status !== "active") throw Object.assign(new Error("A selected product is unavailable."), { status: 409 });
+        if (Number(product.stock_quantity) < line.quantity) throw Object.assign(new Error(`Not enough stock for ${product.name}.`), { status: 409 });
+        return { ...line, name: product.name, price: computeFinalPrice(product.price, product.discount_type, product.discount_value) };
+      });
+      const subtotal = Number(orderItems.reduce((sum, line) => sum + line.price * line.quantity, 0).toFixed(2));
+      const [[settingRow]] = await connection.query("SELECT setting_value FROM store_settings WHERE setting_key = 'shipping'");
+      const rawShipping = settingRow?.setting_value;
+      const shipping = typeof rawShipping === "string" ? JSON.parse(rawShipping) : rawShipping || {};
+      const shippingCost = Number(shipping.freeThreshold) > 0 && subtotal >= Number(shipping.freeThreshold) ? 0 : Number(shipping.flatRate ?? 200);
+      const total = Number((subtotal + shippingCost).toFixed(2));
+      const [created] = await connection.query(
+        `INSERT INTO orders (user_id, email, phone, total_amount, subtotal, tax_amount, shipping_cost, discount_amount, status, shipping_address)
+         VALUES (?, ?, ?, ?, ?, 0, ?, 0, 'pending', ?)`,
+        [customer.id, customer.email, cleanAddress.phone, total, subtotal, shippingCost, JSON.stringify(cleanAddress)]
+      );
+      const orderId = created.insertId;
+      await connection.query("INSERT INTO order_items (order_id, product_id, quantity, price_at_purchase) VALUES ?", [orderItems.map((line) => [orderId, line.product_id, line.quantity, line.price])]);
+      await InventoryService.reserve(connection, orderItems, { orderId, soldOutMessage: "Selected stock changed; refresh and try again." });
+      await connection.query("INSERT INTO payments (order_id, amount, method, status) VALUES (?, ?, ?, 'pending')", [orderId, total, payment_method]);
+      await addOrderEvent(connection, orderId, { actor: "admin", type: "placed", message: `Order entered by admin${adminId ? ` #${adminId}` : ""}.` });
+      return { id: orderId, total_amount: total };
+    });
+  }
+
   // ─── Checkout ───────────────────────────────────────────────────────────────
   //
   // Concurrency model (MySQL/MariaDB InnoDB, REPEATABLE READ):
@@ -314,21 +370,27 @@ export class OrderService {
       throw error;
     }
 
+    // Order emails are fire-and-forget: they must never block or fail order creation.
     sendOrderConfirmationEmail(result.email, {
       orderId: result.orderId,
       items: result.items,
       summary: result.summary,
       address: shipping_address,
       paymentMethod: payment_method,
-    });
-    void notifyStoreOfOrder({
-      orderId: result.orderId,
-      customerEmail: result.email,
-      items: result.items,
-      summary: result.summary,
-      address: shipping_address,
-      paymentMethod: payment_method,
-    });
+    }).catch((error) => console.error("[order] customer confirmation email failed:", error));
+
+    if (config.mail.adminEmail) {
+      sendAdminNewOrderEmail({
+        orderId: result.orderId,
+        customerName: shipping_address.fullName,
+        customerEmail: result.email,
+        customerPhone: shipping_address.phone,
+        items: result.items,
+        summary: result.summary,
+        paymentMethod: payment_method,
+      }).catch((error) => console.error("[order] admin new-order email failed:", error));
+    }
+
     void pruneIdempotencyKeys();
 
     const { email: _email, totalAmount: _total, ...response } = result;

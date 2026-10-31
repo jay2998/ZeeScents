@@ -8,8 +8,7 @@ dotenv.config({ path: configuredEnvPath || defaultEnvPath });
 
 
 const requiredInProduction = [
-  "JWT_SECRET", "DB_HOST", "DB_USER", "DB_NAME", "FRONTEND_URL", "APP_URL", "BACKEND_URL",
-  "CLIENT_ID", "CLIENT_SECRET", "SMTP_HOST", "SMTP_USER", "SMTP_PASS", "MAIL_FROM",
+  "JWT_SECRET", "FRONTEND_URL", "APP_URL", "BACKEND_URL",
 ];
 
 if (isProduction) {
@@ -33,6 +32,12 @@ if (!process.env.JWT_SECRET) {
   );
 }
 
+const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
+const frontendUrls = [...new Set([
+  frontendUrl,
+  ...(process.env.FRONTEND_URLS || "").split(",").map((url) => url.trim().replace(/\/+$/, "")),
+].filter(Boolean))];
+
 export const config = {
   port: process.env.PORT || 8000,
   db: {
@@ -43,8 +48,13 @@ export const config = {
     database: process.env.DB_NAME || "zeescents_db",
   },
   jwtSecret: process.env.JWT_SECRET || "dev_only_insecure_secret",
-  frontendUrl: process.env.FRONTEND_URL || "http://localhost:5173",
-  appUrl: process.env.APP_URL || process.env.FRONTEND_URL || "http://localhost:5173",
+  frontendUrl,
+  frontendUrls,
+  groq: {
+    apiKey: process.env.GROQ_API_KEY || "",
+    model: process.env.GROQ_MODEL || "",
+  },
+  appUrl: process.env.APP_URL || frontendUrl,
   backendUrl: process.env.BACKEND_URL || `http://localhost:${process.env.PORT || 8000}`,
   google: {
     clientId: process.env.CLIENT_ID || process.env.GOOGLE_CLIENT_ID || "",
@@ -85,5 +95,6 @@ export const config = {
     user: process.env.SMTP_USER || "",
     pass: process.env.SMTP_PASS || "",
     from: process.env.MAIL_FROM || process.env.SMTP_USER || "",
+    adminEmail: process.env.ADMIN_EMAIL || "",
   },
 };

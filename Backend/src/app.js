@@ -4,6 +4,7 @@ import { config } from "./config/env.js";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
+import { UPLOAD_DIR } from "./config/multer.js";
 
 // Route imports — every module now follows routes -> controller -> service
 import authRoutes from "./modules/auth/auth.routes.js";
@@ -25,13 +26,15 @@ import newsletterRoutes from "./modules/newsletter/newsletter.routes.js";
 import returnRoutes from "./modules/returns/returns.routes.js";
 import inventoryRoutes from "./modules/inventory/inventory.routes.js";
 import financeRoutes from "./modules/finance/finance.routes.js";
+import chatRoutes from "./modules/chat/chat.routes.js";
+import pool from "./database/connection.js";
 
 const app = express();
 
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
-app.use(cors({ origin: config.frontendUrl, credentials: true }));
+app.use(cors({ origin: config.frontendUrls, credentials: true }));
 app.use(express.json());
-app.use("/api/uploads", express.static("uploads"));
+app.use("/api/uploads", express.static(UPLOAD_DIR));
 
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -40,7 +43,18 @@ const limiter = rateLimit({
 app.use("/api/", limiter);
 
 // Health check
-app.get("/api/health", (req, res) => res.json({ success: true, message: "ZeeScents API is running" }));
+app.get("/api/health", async (req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    return res.json({ success: true, message: "ZeeScents API is running", database: "connected" });
+  } catch (_) {
+    return res.status(503).json({
+      success: false,
+      message: "ZeeScents API is running, but the database connection is unavailable",
+      database: "disconnected",
+    });
+  }
+});
 
 // Routes
 app.use("/api/auth", authRoutes);
@@ -62,6 +76,7 @@ app.use("/api/newsletter", newsletterRoutes);
 app.use("/api/returns", returnRoutes);
 app.use("/api/inventory", inventoryRoutes);
 app.use("/api/finance", financeRoutes);
+app.use("/api/chat", chatRoutes);
 
 // Catch-all 404 for unknown API routes
 app.use("/api", notFoundHandler);

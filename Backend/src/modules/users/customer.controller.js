@@ -1,6 +1,13 @@
 import { CustomerService } from "./customer.service.js";
 
 export class CustomerController {
+  static async create(req, res, next) {
+    try {
+      const customer = await CustomerService.createAdmin(req.body);
+      res.status(201).json({ success: true, data: customer });
+    } catch (e) { next(e); }
+  }
+
   static async list(req, res, next) {
     try {
       const { customers, total, pageNum, limitNum } = await CustomerService.list(req.query);

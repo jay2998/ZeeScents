@@ -24,6 +24,7 @@ router.get("/:orderId/jazzcash/status", PaymentController.jazzCashStatus);
 router.post("/:orderId/jazzcash/demo-approve", PaymentController.demoApproveMpin);
 
 router.get("/admin/all", requireAuth, requireAdmin, PaymentController.adminList);
+router.post("/admin", requireAuth, requireAdmin, PaymentController.adminCreate);
 router.patch("/admin/:id/verify", requireAuth, requireAdmin, PaymentController.adminVerify);
 
 export default router;

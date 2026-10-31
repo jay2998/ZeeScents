@@ -22,6 +22,7 @@ const photos = (req, res, next) =>
   });
 
 // Admin (registered first so "/admin/..." never matches "/:rma")
+router.post("/admin", requireAuth, requireAdmin, photos, ReturnsController.adminCreate);
 router.get("/admin/all", requireAuth, requireAdmin, ReturnsController.adminList);
 router.get("/admin/order/:orderId", requireAuth, requireAdmin, ReturnsController.adminForOrder);
 router.get("/admin/:id", requireAuth, requireAdmin, ReturnsController.adminGet);

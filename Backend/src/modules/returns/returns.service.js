@@ -11,6 +11,7 @@ import { lookupMatches, returnAccessToken, sha256, signOrderLookup, tokenMatches
 import { notifyReturn } from "./returns.notify.js";
 import { InventoryService } from "../inventory/inventory.service.js";
 import { recordCash, refundAccount } from "../finance/ledger.js";
+import { UPLOAD_DIR } from "../../config/multer.js";
 import {
   OPEN_STATUSES,
   REASONS,
@@ -75,7 +76,7 @@ async function exchangeCatalog(maxPrice) {
 }
 
 function removeUploads(files = []) {
-  for (const file of files) fs.promises.unlink(path.join(process.cwd(), "uploads", file.filename)).catch(() => {});
+  for (const file of files) fs.promises.unlink(path.join(UPLOAD_DIR, file.filename)).catch(() => {});
 }
 
 async function lockReturn(connection, returnId) {
@@ -198,6 +199,55 @@ async function describe(returnId, { admin = false } = {}) {
 }
 
 export class ReturnsService {
+  static async createAdmin(body, files = [], adminId = null) {
+    try {
+      const orderId = Number(body.order_id);
+      if (!Number.isInteger(orderId) || orderId < 1) throw httpError("Choose an order.");
+      const lines = typeof body.items === "string" ? JSON.parse(body.items) : body.items;
+      const refundMethod = body.refund_method || "original";
+      const payoutDetails = body.payout_details ? (typeof body.payout_details === "string" ? JSON.parse(body.payout_details) : body.payout_details) : null;
+      const created = await withTransaction(async (connection) => {
+        const loaded = await loadOrder(connection, orderId, { lock: true });
+        if (!loaded?.order || loaded.order.status !== "delivered") throw httpError("Only delivered orders can have a return added.");
+        const { order, items: orderItems, previous } = loaded;
+        const settings = await getReturnSettings();
+        const eligibility = windowInfo(order, settings);
+        if (!eligibility.eligible) throw httpError(eligibility.message);
+        if (previous.some((entry) => OPEN_STATUSES.includes(entry.status))) throw httpError("This order already has an open return.", 409);
+        const remaining = remainingQuantities(orderItems, previous);
+        const itemById = new Map(orderItems.map((item) => [item.id, { id: item.id, name: item.name, unit_price: unitRefundPrice(item.price_at_purchase, order) }]));
+        const requestLines = (Array.isArray(lines) ? lines : []).map((line) => ({ ...line, resolution: "refund" }));
+        validateRequest(requestLines, {
+          orderItems: itemById, remaining, photoCount: files.length, exchangeProducts: new Map(),
+          refundMethod, payoutDetails, paymentMethod: order.payment_method,
+        });
+        const [result] = await connection.query(
+          `INSERT INTO return_requests (order_id, user_id, email, refund_method, payout_details, customer_note, access_token_hash)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [order.id, order.user_id || null, order.email, refundMethod,
+            payoutDetails ? JSON.stringify(payoutDetails) : null,
+            String(body.note || "").trim().slice(0, 1000) || null,
+            sha256(crypto.randomBytes(32).toString("hex"))]
+        );
+        const returnId = result.insertId;
+        const rma = formatRma(returnId);
+        await connection.query("UPDATE return_requests SET rma_number = ? WHERE id = ?", [rma, returnId]);
+        await connection.query(
+          `INSERT INTO return_items (return_id, order_item_id, quantity, unit_price, reason, item_condition, resolution, restock)
+           VALUES ?`,
+          [requestLines.map((line) => [returnId, Number(line.order_item_id), Number(line.quantity), itemById.get(Number(line.order_item_id)).unit_price, line.reason, line.condition, "refund", !["damaged", "leaking"].includes(line.reason)])]
+        );
+        if (files.length) await connection.query("INSERT INTO return_photos (return_id, path) VALUES ?", [files.map((file) => [returnId, `/uploads/${file.filename}`])]);
+        await addEvent(connection, returnId, "admin", "requested", `Return ${rma} added by admin${adminId ? ` #${adminId}` : ""}.`);
+        return { returnId, rma };
+      });
+      return describe(created.returnId, { admin: true });
+    } catch (error) {
+      removeUploads(files);
+      throw error;
+    }
+  }
+
   // ─── Customer ─────────────────────────────────────────────────────────────
 
   // Proves the visitor knows the order number and its email. Always the same
