@@ -143,7 +143,7 @@ export const OrderReceipt = ({ order, onClose }) => {
         {/* The paper — this is exactly what gets printed. */}
         <div id="zs-receipt-paper" className="rounded-2xl border border-[#E7E3D9] bg-[#FFFFFF] px-6 py-7 text-[#17140F] shadow-zs">
           <header className="text-center">
-            <p className="zs-display text-xl font-extrabold tracking-[0.35em]">ZEESENTS</p>
+            <p className="zs-display text-xl font-extrabold tracking-[0.35em]">ZeeScents</p>
             <p className="mt-1 text-[10px] uppercase tracking-[0.25em] opacity-60">Fine Fragrance &amp; Attars</p>
           </header>
 
