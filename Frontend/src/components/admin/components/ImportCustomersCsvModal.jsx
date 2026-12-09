@@ -151,11 +151,11 @@ export const ImportCustomersCsvModal = ({ open, onClose, onImported }) => {
                   <p className="mt-2 text-xs text-zs-charcoal/50">{file.name} · {(file.size / 1024).toFixed(1)} KB</p>
                 )}
               </FormField>
-              <p className="mt-3 text-xs text-zs-charcoal/45">
+              <div className="mt-3 text-xs text-zs-charcoal/45 flex items-center gap-2">
                 <Button type="button" variant="ghost" icon={Download} className="text-xs px-2 py-1.5 underline" onClick={downloadTemplate} size="sm">
                   Download CSV template
                 </Button>
-              </p>
+              </div>
             </div>
 
             <div className="rounded-2xl border border-zs-beigeLine bg-white p-5 flex flex-col justify-between">
@@ -223,7 +223,6 @@ export const ImportCustomersCsvModal = ({ open, onClose, onImported }) => {
                   </tbody>
                 </table>
               </div>
-              {validCount === rows.length && <p className="mt-3 text-xs text-emerald-700">All rows passed the client-side check. The server re-validates and matches existing records during preview.</p>}
             </div>
           )}
         </div>
@@ -363,8 +362,7 @@ export const ImportCustomersCsvModal = ({ open, onClose, onImported }) => {
                 </tbody>
               </table>
             </div>
-          </div>
-
+          )}
           {result.summary.failed > 0 && (
             <div className="rounded-2xl border border-red-100 bg-red-50 p-4">
               <div className="flex items-start gap-3 mb-3">
