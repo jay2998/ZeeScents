@@ -1,0 +1,6 @@
+customer_name,customer_email,customer_phone,order_date,order_reference,sku,quantity,price,total,payment_method,payment_status,fulfillment_status,carrier,tracking_number,address_line1,city,state,postal_code,country
+Ayesha Khan,ayesha.khan@example.com,03001234567,2026-01-15,ORD-2001,noir-oud-eau-de-parfum,2,8900,17800,cod,paid,shipped,TCS,TCS123456789,12-A Khayaban-e-Shahbaz,Karachi,Sindh,75600,Pakistan
+Usama Arif,usama.arif@example.com,+92 321 9876543,2026-01-16,ORD-2002,citrus-bloom-eau-de-parfum,1,7200,7200,jazzcash,paid,delivered,Leopards,LP987654321,House 45 Block 9,Lahore,Punjab,54000,Pakistan
+Fatima Raza,fatima.raza@example.com,03331112233,2026-01-16,ORD-2003,velvet-rose-extrait|amber-santal-eau-de-parfum,1|2,10500|9500,30000,easypaisa,paid,pending,,,78 Street 6,Faisalabad,Punjab,38000,Pakistan
+Bilal Ahmed,bilal.ahmed@example.com,03456667788,2026-01-17,ORD-2004,white-musk-eau-de-parfum,3,6800,20400,cod,pending,pending,,,22 Garden Town,Rawalhpindi,Punjab,46000,Pakistan
+Sana Iqbal,sana.iqbal@example.com,03012223344,2026-01-18,ORD-2005,midnight-vanilla-eau-de-parfum,1,7800,7800,cod,paid,shipped,Own delivery,,55 Millat Road,Multan,Punjab,60000,Pakistan

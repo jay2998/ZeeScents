@@ -1,4 +1,5 @@
 import fs from "fs";
+import bcrypt from "bcryptjs";
 import pool from "../../config/db.js";
 import { withTransaction } from "../../utils/transaction.js";
 import { addOrderEvent } from "../../utils/orderEvents.js";
@@ -216,13 +217,19 @@ export class ImportService {
       }
     }
 
-    // 5) Audit history: who imported what and when.
+    // 5) Audit history: who imported what and when. The admin JWT carries only
+    //    the user id, so fall back to a lookup to keep admin_email populated.
     let auditLogId = null;
     try {
+      let resolvedEmail = adminEmail || null;
+      if (!resolvedEmail && adminId) {
+        const [[account]] = await pool.query("SELECT email FROM users WHERE id = ?", [adminId]);
+        resolvedEmail = account?.email || null;
+      }
       const [inserted] = await pool.query(
         `INSERT INTO import_audit_logs (admin_id, admin_email, filename, rows_total, rows_created, rows_updated, rows_skipped, rows_failed)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [adminId, adminEmail || null, filename || null, rows.length, created, updated, skipped, failed]
+        [adminId, resolvedEmail, filename || null, rows.length, created, updated, skipped, failed]
       );
       auditLogId = inserted.insertId;
     } catch (error) {
@@ -367,15 +374,70 @@ export class ImportService {
 
   // ─── Preview ──────────────────────────────────────────────────────────────
 
+  // Resolves every SKU referenced by a valid row against products.slug and
+  // returns a Map<sku, errorMessage> for the ones that do not exist. Unknown
+  // SKUs are reported per item so the preview matches the apply path.
+  static async lookupSkuErrors(groups) {
+    const skus = new Set();
+    for (const group of groups) {
+      for (const row of group.rows) {
+        if (!row.valid || row.skipped) continue;
+        for (const item of row.items) {
+          if (item.sku) skus.add(item.sku);
+        }
+      }
+    }
+
+    const errors = new Map();
+    if (!skus.size) return errors;
+
+    try {
+      const [products] = await pool.query(
+        `SELECT slug FROM products WHERE slug IN (?)`,
+        [[...skus]]
+      );
+      const found = new Set(products.map((p) => p.slug));
+      for (const sku of skus) {
+        if (!found.has(sku)) errors.set(sku, `Unknown product SKU "${sku}".`);
+      }
+    } catch (error) {
+      // If the lookup itself fails, surface it rather than silently passing
+      // rows that the apply path would reject.
+      for (const sku of skus) errors.set(sku, "Could not verify product SKUs.");
+    }
+    return errors;
+  }
+
   static async previewGroups(groups, clearBlanks) {
     const results = [];
+
+    // SKUs must resolve to a product (matched on products.slug), exactly as the
+    // apply path checks inside its transaction. Without this the preview reports
+    // rows as "created" that the confirm run then rejects as unknown SKUs.
+    const skuErrors = await this.lookupSkuErrors(groups);
+
     for (const group of groups) {
       const groupRows = group.rows;
       const firstValid = groupRows.find((r) => r.valid && !r.skipped);
 
-      if (!firstValid) {
+      if (firstValid) {
+        for (const item of firstValid.items) {
+          const message = skuErrors.get(item.sku);
+          if (message && !firstValid.errors.includes(message)) firstValid.errors.push(message);
+        }
+        if (firstValid.errors.length) firstValid.valid = false;
+      }
+
+      // Re-read after the SKU check above: a row can start valid and become
+      // invalid once its SKUs are verified against the products table.
+      const lead = firstValid && firstValid.valid ? firstValid : null;
+      if (!lead) {
         for (const row of groupRows) {
-          results.push(this.resultRow(row, "failed", null, null, row.errors));
+          if (row.skipped) {
+            results.push(this.resultRow(row, "skipped", null, null, ["Duplicate item row within the same order."]));
+          } else {
+            results.push(this.resultRow(row, "failed", null, null, row.errors));
+          }
         }
         continue;
       }
@@ -391,16 +453,16 @@ export class ImportService {
       try {
         const [users] = await pool.query(
           "SELECT id, email, first_name, last_name FROM users WHERE email = ? AND role = 'customer'",
-          [firstValid.customer_email]
+          [lead.customer_email]
         );
         if (users[0]) {
           customer = users[0];
           customerMatchType = "email";
-        } else if (firstValid.phoneKey) {
+        } else if (lead.phoneKey) {
           const [profiles] = await pool.query(
             "SELECT u.id, u.email, u.first_name, u.last_name, cp.phone FROM users u LEFT JOIN customer_profiles cp ON cp.user_id = u.id WHERE u.role = 'customer'",
           );
-          const match = profiles.find((p) => p.phone && phoneDigits(p.phone) === firstValid.phoneKey);
+          const match = profiles.find((p) => p.phone && phoneDigits(p.phone) === lead.phoneKey);
           if (match) { customer = match; customerMatchType = "phone"; }
         }
       } catch (error) {
@@ -417,7 +479,7 @@ export class ImportService {
             `SELECT id, status, user_id, total_amount, DATE(created_at) AS order_date FROM orders
              WHERE user_id = ? AND DATE(created_at) = ? AND total_amount = ?
              ORDER BY id DESC LIMIT 1`,
-            [customer.id, firstValid.order_date, Number(firstValid.total || 0)]
+            [customer.id, lead.order_date, Number(lead.total || 0)]
           );
           existingOrder = orders[0] || null;
         } catch (error) {
@@ -489,7 +551,6 @@ export class ImportService {
 
         let customerCreated = false;
         if (!customer) {
-          const bcrypt = await import("bcryptjs");
           const nameParts = this.splitName(firstValid.customer_name);
           const [inserted] = await connection.query(
             "INSERT INTO users (email, password_hash, first_name, last_name, role) VALUES (?, ?, ?, ?, 'customer')",
