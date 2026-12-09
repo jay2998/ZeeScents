@@ -62,7 +62,7 @@ export const Orders = () => {
       const result = await createAdminOrder({ customer_id: Number(form.customer_id), items: form.items.map((item) => ({ product_id: Number(item.product_id), quantity: Number(item.quantity) })), payment_method: form.payment_method, shipping_address: form.address });
       push(`Order #${result.id} added.`, "success");
       setAddOpen(false);
-      reload();
+      reloadOrders();
     } catch (err) {
       push(err?.response?.data?.message || "Couldn't add this order.", "error");
     } finally { setSaving(false); }
@@ -125,7 +125,7 @@ export const Orders = () => {
         <DataTable
           loading={loading}
           error={error}
-          onRetry={reload}
+          onRetry={reloadOrders}
           emptyTitle="No orders match your filters"
           rows={filtered}
           onRowClick={setSelected}
