@@ -108,6 +108,27 @@ export const productMediaUpload = multer({
   { name: "images", maxCount: 5 },
   { name: "video", maxCount: 1 },
 ]);
+// ─── CSV imports: admin panel bulk customer/order imports ───────────────────
+// Accepts .csv files (by extension or common CSV mime types) and gives them a
+// fixed .csv extension on disk, never trusting the client-declared name.
+export const csvUpload = multer({
+  storage: multer.diskStorage({
+    destination: UPLOAD_DIR,
+    filename: (_req, file, cb) => cb(null, `csv_import_${Date.now()}_${crypto.randomBytes(8).toString("hex")}.csv`),
+  }),
+  limits: { fileSize: 100 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    const name = String(file.originalname || "").toLowerCase();
+    const ok = name.endsWith(".csv") ||
+      file.mimetype === "text/csv" ||
+      file.mimetype === "application/csv" ||
+      file.mimetype === "application/vnd.ms-excel" ||
+      file.mimetype === "text/plain";
+    if (ok) return cb(null, true);
+    cb(Object.assign(new Error("Please upload a CSV file (.csv)."), { status: 400 }), false);
+  },
+});
+
 // ─── Return photos: up to 4 images showing damage / the wrong item ─────────
 export const returnPhotosUpload = multer({
   storage,

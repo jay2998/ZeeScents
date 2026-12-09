@@ -20,6 +20,7 @@ import fulfillmentRoutes from "./modules/fulfillment/fulfillment.routes.js";
 import reviewRoutes from "./modules/reviews/review.routes.js";
 import promoRoutes from "./modules/promotions/promotion.routes.js";
 import adminRoutes from "./modules/admin/admin.routes.js";
+import importRoutes from "./modules/imports/imports.routes.js";
 import cmsRoutes from "./modules/cms/cms.routes.js";
 import contactRoutes from "./modules/contact/contact.routes.js";
 import newsletterRoutes from "./modules/newsletter/newsletter.routes.js";
@@ -60,6 +61,7 @@ app.get("/api/health", async (req, res) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/admin", adminRoutes);
+app.use("/api/imports", importRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/cart", cartRoutes);

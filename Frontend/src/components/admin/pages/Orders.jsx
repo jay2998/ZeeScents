@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ShoppingBag, Clock, Truck, CheckCircle2, Plus, Trash2, Printer } from "lucide-react";
+import { ShoppingBag, Clock, Truck, CheckCircle2, Plus, Trash2, Printer, Upload } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatCard } from "../components/ui/StatCard";
 import { DataTable } from "../components/ui/DataTable";
@@ -8,6 +8,7 @@ import { SearchInput } from "../components/ui/SearchInput";
 import { FilterSelect } from "../components/ui/FilterSelect";
 import { OrderDetailsDrawer, getOrderContact } from "../components/OrderDetailsDrawer";
 import { OrderReceipt } from "../components/OrderReceipt";
+import { ImportCustomersCsvModal } from "../components/ImportCustomersCsvModal";
 import { useAdminResource } from "../hooks/useAdminResource";
 import { createAdminOrder, getCustomers, getOrders, getProducts } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
@@ -40,8 +41,8 @@ const formatDate = (value) => {
 };
 
 export const Orders = () => {
-  const { data: orders, loading, error, reload, setData } = useAdminResource(getOrders, []);
-  const { data: customers } = useAdminResource(getCustomers, []);
+  const { data: orders, loading, error, reload: reloadOrders, setData } = useAdminResource(getOrders, []);
+  const { data: customers, reload: reloadCustomers } = useAdminResource(getCustomers, []);
   const { data: products } = useAdminResource(getProducts, []);
   const { push } = useToast();
   const [query, setQuery] = useState("");
@@ -49,6 +50,7 @@ export const Orders = () => {
   const [selected, setSelected] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ customer_id: "", items: [{ product_id: "", quantity: "1" }], payment_method: "cod", address: { fullName: "", phone: "", line1: "", line2: "", city: "", state: "", postalCode: "", country: "Pakistan" } });
 
@@ -92,7 +94,10 @@ export const Orders = () => {
 
   return (
     <div>
-      <PageHeader title="Orders" description="Track and fulfil customer orders across all payment methods." actions={<Button variant="gold" icon={Plus} onClick={() => setAddOpen(true)}>Add order</Button>} />
+      <PageHeader title="Orders" description="Track and fulfil customer orders across all payment methods." actions={<>
+        <Button variant="gold" icon={Plus} onClick={() => setAddOpen(true)}>Add order</Button>
+        <Button variant="secondary" icon={Upload} onClick={() => setImportOpen(true)}>Import Customers CSV</Button>
+      </>} />
 
       <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Orders" value={loading ? "—" : counts.total} icon={ShoppingBag} tone="gold" />
@@ -205,6 +210,16 @@ export const Orders = () => {
           <p className="text-xs text-zs-charcoal/55">The server calculates current product prices and shipping, then reserves stock for the new order.</p>
         </form>
       </Modal>
+
+      <ImportCustomersCsvModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={() => {
+          reloadOrders();
+          reloadCustomers();
+        }}
+      />
+
     </div>
   );
 };

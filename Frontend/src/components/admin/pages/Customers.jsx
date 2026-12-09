@@ -1,16 +1,17 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { Mail, Phone, MapPin, MessageCircle, Users, ShoppingBag, Wallet, Repeat, Plus } from "lucide-react";
 import { PageHeader } from "../components/ui/PageHeader";
 import { StatCard } from "../components/ui/StatCard";
 import { DataTable } from "../components/ui/DataTable";
 import { SearchInput } from "../components/ui/SearchInput";
 import { useAdminResource } from "../hooks/useAdminResource";
-import { createCustomer, getCustomers } from "../api/adminService";
+import { createCustomer, getCustomers, getCustomerOrders } from "../api/adminService";
 import { formatPrice } from "../../../utils/price";
 import { Modal } from "../components/ui/Modal";
 import { Button } from "../components/ui/Button";
 import { FormField, TextInput } from "../components/ui/FormField";
 import { useToast } from "../components/ui/Toast";
+import { StatusBadge } from "../components/ui/StatusBadge";
 
 const fullName = (c) => [c.first_name, c.last_name].filter(Boolean).join(" ") || "Unnamed customer";
 const initials = (c) => {
@@ -47,6 +48,19 @@ export const Customers = () => {
   const [addOpen, setAddOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({ first_name: "", last_name: "", email: "", phone: "" });
+  const [customerOrders, setCustomerOrders] = useState(null);
+
+  useEffect(() => {
+    if (!selected) {
+      setCustomerOrders(null);
+      return;
+    }
+    let cancelled = false;
+    getCustomerOrders(selected.id).then((orders) => {
+      if (!cancelled) setCustomerOrders(orders);
+    }).catch(() => setCustomerOrders([]));
+    return () => { cancelled = true; };
+  }, [selected]);
 
   const submitNew = async (event) => {
     event.preventDefault();
@@ -191,7 +205,41 @@ export const Customers = () => {
                 <dd className="zs-display mt-1 text-lg font-semibold text-zs-charcoal">{formatPrice(selected.total_spent)}</dd>
               </div>
             </dl>
-            {/* TODO(backend): list this customer's recent orders once GET /admin/customers/:id/orders exists. */}
+
+            <div className="mt-5">
+              <div className="mb-2 flex items-center justify-between">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-zs-charcoal/50">Recent orders</h3>
+                {customerOrders === null && <span className="text-xs text-zs-charcoal/40 italic">Loading…</span>}
+              </div>
+              {customerOrders ? (
+                <div className="rounded-2xl border border-zs-beigeLine bg-white p-4">
+                  {customerOrders.length === 0 ? (
+                    <p className="text-xs text-zs-charcoal/40 text-center py-4">No orders yet</p>
+                  ) : (
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-zs-beigeLine">
+                          <th className="px-4 py-2 text-left text-[10px] font-medium uppercase tracking-wide text-zs-charcoal/50">Order</th>
+                          <th className="px-4 py-2 text-left text-[10px] font-medium uppercase tracking-wide text-zs-charcoal/50">Placed</th>
+                          <th className="px-4 py-2 text-left text-[10px] font-medium uppercase tracking-wide text-zs-charcoal/50">Fulfillment</th>
+                          <th className="px-4 py-2 text-right text-[10px] font-medium uppercase tracking-wide text-zs-charcoal/50">Total</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {customerOrders.slice(0, 5).map((o) => (
+                          <tr key={o.id} className="border-b border-zs-beigeLine/50 last:border-0">
+                            <td className="px-4 py-2 text-zs-charcoal font-mono">#{o.id}</td>
+                            <td className="px-4 py-2 text-zs-charcoal/60">{formatDate(o.created_at)}</td>
+                            <td className="px-4 py-2"><StatusBadge value={String(o.status || "pending").replace(/^\w/, (l) => l.toUpperCase())} /></td>
+                            <td className="px-4 py-2 text-right tabular-nums text-zs-charcoal">{formatPrice(o.total_amount || 0)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              ) : null}
+            </div>
           </div>
         )}
       </Modal>

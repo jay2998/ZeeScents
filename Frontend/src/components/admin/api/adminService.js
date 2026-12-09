@@ -143,6 +143,17 @@ export async function getCustomers() {
   return customers.map((customer) => ({ ...customer, joined_at: customer.created_at }));
 }
 export async function createCustomer(body) { return data(apiClient.post("/customers", body)); }
+export async function getCustomerOrders(customerId) {
+  return data(apiClient.get(`/customers/${customerId}/orders`));
+}
+
+export async function importCustomersCsv(file, { clearBlanks = false, confirm = false } = {}) {
+  const payload = new FormData();
+  payload.append("file", file);
+  payload.append("clear_blanks", String(clearBlanks));
+  payload.append("confirm", String(confirm));
+  return data(apiClient.post("/imports/customers/csv", payload));
+}
 
 export async function getPromotions() { return (await data(apiClient.get("/promotions"))).map(mapPromotion); }
 export async function savePromotion(promo) {
